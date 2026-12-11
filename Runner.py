@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""原生窗口与现有下载器之间的逐行事件接口。"""
+import importlib.util
+import json
+from pathlib import Path
+import signal
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+
+spec = importlib.util.spec_from_file_location('douk_engine', Path(__file__).with_name('download.py'))
+engine = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(engine)
+
+from Universal import links_from_text, download_one as download_website
+from Channels import download_one as download_channels
+from TikTok import download_one as download_tiktok
+from DramaGo import PLATFORM as DRAMAGO, download_one as download_dramago, lookup_series as lookup_dramago, parse_page as dramago_page
+from Storage import saved_output, publish, save_history
+
+
+def emit(event, **data):
+    print(json.dumps({'event': event, **data}, ensure_ascii=False), flush=True)
+
+
+def cancel(signum, frame):
+    raise KeyboardInterrupt
+
+
+signal.signal(signal.SIGTERM, cancel)
+
+
+def main():
+    request = json.loads(sys.stdin.readline())
+    if request.get('mode') == 'tiktok_series_search':
+        from TikTokSearch import search_series
+        try:
+            matches = search_series(request.get('text', ''), request.get('known', []))
+        except ValueError as error:
+            emit('error', message=str(error))
+            return 1
+        emit('tiktok_series_search', **matches)
+        return 0
+    if request.get('mode') == 'tiktok_series':
+        from TikTokSeries import lookup_series
+        try:
+            text = request.get('text', '').strip()
+            public_source = dramago_page(text)
+            series = (lookup_dramago(public_source[0]) if public_source else
+                      lookup_series(text, use_browser=request.get('use_browser') == 'true'))
+        except ValueError as error:
+            emit('error', message=str(error))
+            return 1
+        emit('tiktok_series', **series)
+        return 0
+    if request.get('mode') == 'refresh':
+        engine.refresh_cookie()
+        emit('refreshed', message='抖音登录状态已从 Chrome 更新。')
+        return 0
+    links = links_from_text(request.get('text', ''), engine)
+    if request.get('mode') == 'resolve':
+        emit('resolved', links=[{'platform': p, 'url': u} for p, u in links])
+        return 0
+    if not links:
+        emit('error', message='没有找到视频链接。请粘贴小红书、红果、TikTok、抖音、快手、B站或 YouTube 的作品链接或分享文本。')
+        return 1
+    output = Path(request.get('output') or saved_output()).expanduser().resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    series_title = request.get('series_title')
+    if isinstance(series_title, str) and len(links) == 1:
+        from TikTokSeries import series_directory, series_output_directory
+        platform, url = links[0]
+        if platform == 'TikTok短剧':
+            output = series_output_directory(output, url, series_title)
+        elif platform == DRAMAGO:
+            output = series_directory(output, 'DramaGo-' + dramago_page(url)[0], series_title)
+    emit('prepared', count=len(links), output=str(output), links=[{'platform': p, 'url': u} for p, u in links])
+    results = []
+    try:
+        for index, (platform, url) in enumerate(links):
+            emit('started', index=index, platform=platform)
+            # 隐藏的处理中目录保证同名文件、批次和不同平台相互隔离。
+            with tempfile.TemporaryDirectory(prefix='.拾影-处理中-', dir=output) as tmp:
+                target = Path(tmp)
+                callback = lambda event, **data: emit(event, index=index, **data)
+                if platform in ('TikTok', 'TikTok短剧'):
+                    result = download_tiktok(platform, url, target, callback, engine=engine,
+                                             use_browser=request.get('use_browser', 'true') == 'true')
+                elif platform == DRAMAGO:
+                    result = download_dramago(url, target, callback)
+                elif platform == '抖音':
+                    result = engine.download_one(platform, url, target, max(1, int(request.get('timeout', 600))))
+                elif platform == '红果':
+                    from Hongguo import download_one as download_hongguo
+                    result = download_hongguo(platform, url, target, callback)
+                else:
+                    downloader = download_channels if platform in ('快手', '微信视频号') else download_website
+                    result = downloader(platform, url, target, callback,
+                                        use_browser=request.get('use_browser', 'true') == 'true')
+                if platform == '抖音' and result.get('cookie_hint') and result['status'] != 'success':
+                    emit('refreshing', index=index)
+                    try:
+                        engine.refresh_cookie()
+                        result = engine.download_one(platform, url, target, max(1, int(request.get('timeout', 600))))
+                    except Exception:
+                        result['error'] = '请先在 Chrome 登录抖音，再点“更新抖音登录”重试。'
+                result = publish(result, target, output)
+                results.append(result)
+                emit('result', index=index, result=result)
+                if result.get('status') == 'cancelled':
+                    save_history(results, output, cancelled=True)
+                    emit('cancelled', message='已停止下载，已完成的文件仍保留。')
+                    return 130
+    except KeyboardInterrupt:
+        save_history(results, output, cancelled=True)
+        raise
+    manifest = save_history(results, output)
+    emit('done', success=sum(r['status'] == 'success' for r in results), total=len(results), output=str(output), manifest=manifest)
+    return 0 if all(r['status'] == 'success' for r in results) else 1
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        emit('cancelled', message='已停止下载，已完成的文件仍保留。')
+        sys.exit(130)
+    except Exception:
+        emit('error', message='下载未完成。请检查保存目录、网络连接和本机登录状态后重试。')
+        sys.exit(1)

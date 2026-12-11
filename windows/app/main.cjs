@@ -1,0 +1,167 @@
+'use strict';
+const {app,BrowserWindow,ipcMain,dialog,shell,clipboard,Menu}=require('electron');
+const {spawn}=require('node:child_process');
+const fs=require('node:fs');
+const path=require('node:path');
+const {randomUUID}=require('node:crypto');
+const {pathToFileURL}=require('node:url');
+app.setName('拾影下载');
+if(!app.requestSingleInstanceLock())app.quit();
+const support=process.env.SHIYING_DATA||path.join(app.getPath('appData'),'拾影下载');
+fs.mkdirSync(support,{recursive:true});
+const runtime=path.join(app.isPackaged?process.resourcesPath:__dirname+'/..','runtime');
+const configFile=path.join(support,'preferences.json'),queueFile=path.join(support,'queue-windows.json');
+function read(file,fallback){try{return JSON.parse(fs.readFileSync(file,'utf8'));}catch{return fallback;}}
+let preferences={outputDirectory:path.join(app.getPath('downloads'),'拾影下载'),useBrowser:false,cookieFile:'',...read(configFile,{})};
+let rows=read(queueFile,[]).map(r=>({...r,active:false,state:r.finished?r.state:'等待下载'}));
+let paused=false,win,resolving=0,notice='',closing=false;
+const tiktokParallelLimit=3;
+const active=new Map();
+const workers=new Set();
+function atomic(file,value){const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(value,null,2),{mode:0o600});fs.renameSync(tmp,file);}
+function save(){atomic(configFile,preferences);atomic(queueFile,rows);}
+function history(){
+ const folder=path.join(support,'History');let result=[];
+ try{for(const name of fs.readdirSync(folder).filter(n=>n.endsWith('.json')).sort().reverse().slice(0,300)){
+  const record=read(path.join(folder,name),{});
+  for(const item of record.results||[])for(const file of item.files||[])result.push({...file,platform:item.platform,date:record.created_at});
+ }}catch{}
+ return [...new Map(result.map(f=>[f.path,f])).values()].slice(0,300);
+}
+function snapshot(){return {rows,history:history(),paused,busy:active.size>0,resolving,notice,preferences,version:app.getVersion()};}
+function update(){if(win&&!win.isDestroyed())win.webContents.send('state',snapshot());}
+function worker(request,onEvent){
+ const cancel=path.join(support,'.cancel-'+randomUUID());
+ const env={...process.env,PYTHONDONTWRITEBYTECODE:'1',PYTHONUTF8:'1',PYTHONIOENCODING:'utf-8',
+  SHIYING_TOOLS:path.join(runtime,'tools'),SHIYING_SUPPORT:support,SHIYING_NODE:process.execPath,
+  SHIYING_TIKTOK:path.join(runtime,'tools','tiktok_crawler.exe'),SHIYING_CHANNELS:path.join(runtime,'tools','Channels'),
+  SHIYING_USE_BROWSER:preferences.useBrowser?'1':'0',SHIYING_CANCEL_FILE:cancel,ELECTRON_RUN_AS_NODE:'1',
+  PATH:path.join(runtime,'tools')+path.delimiter+process.env.PATH};
+ if(preferences.cookieFile)env.SHIYING_COOKIE_FILE=preferences.cookieFile;
+ const child=spawn(path.join(runtime,'python','python.exe'),['-u',path.join(runtime,'backend','WindowsRunner.py')],{env,windowsHide:true,stdio:['pipe','pipe','ignore']});
+ const item={child,cancel,cancelled:false};workers.add(item);
+ let pending='';child.stdout.setEncoding('utf8');child.stdout.on('data',data=>{pending+=data;let end;while((end=pending.indexOf('\n'))>=0){const line=pending.slice(0,end);pending=pending.slice(end+1);try{onEvent(JSON.parse(line));}catch{}}});
+ child.stdin.on('error',()=>{});child.stdin.end(JSON.stringify({...request,use_browser:(preferences.useBrowser||!!preferences.cookieFile)?'true':'false'})+'\n');
+ const done=new Promise(resolve=>{let settled=false;function finish(code){if(settled)return;settled=true;workers.delete(item);try{fs.unlinkSync(cancel);}catch{}resolve(code);}
+ child.on('error',()=>finish(1));child.on('close',code=>finish(code));});
+ return {...item,done,stop(){item.cancelled=true;fs.writeFileSync(cancel,'stop',{mode:0o600});}};
+}
+async function enqueue(text,seriesTitle){
+ if(typeof text!=='string'||!text.trim()||text.length>100000)return;
+ resolving++;notice='';update();let links=[];
+ const job=worker({mode:'resolve',text},event=>{if(event.event==='resolved')links=event.links||[];});await job.done;
+ resolving--;if(closing)return;
+ if(!links.length){notice='没有找到作品链接，请检查后重新粘贴。';update();return;}
+ const queued=new Set(rows.filter(r=>!r.finished).map(r=>r.url));
+ let added=0;for(const item of links){if(queued.has(item.url))continue;
+ queued.add(item.url);
+ rows.push({id:randomUUID(),platform:item.platform,url:item.url,state:'等待下载',active:false,finished:false,failed:false,cancelled:false,files:[],
+  seriesTitle:['TikTok短剧','DramaGo 短剧'].includes(item.platform)?seriesTitle:undefined});added++;}
+ notice=added?'': '链接已经在队列里。';save();update();runNext();
+}
+async function queryTikTokSeries(mode,text){
+ const searching=mode==='tiktok_series_search';
+ if(typeof text!=='string'||!text.trim()||text.length>(searching?160:100000))
+  return {error:searching?'请输入 160 字以内的短剧名称或关键词。':'请粘贴一个 TikTok 短剧单集链接或分享文本。'};
+ let result={error:searching?'剧名搜索未完成，请重试。':'短剧识别未完成，请重试。'};
+ const request={mode,text};
+ if(searching){
+  const known=new Map();
+  for(const row of rows){
+   const id=tiktokSeriesID(row);
+   if(id&&row.seriesTitle&&!known.has(id))known.set(id,{id,title:row.seriesTitle});
+  }
+  request.known=[...known.values()];
+ }
+ const job=worker(request,event=>{
+  if(event.event==='tiktok_series')result={series:{title:event.title,total:event.total,links:event.links,source:event.source}};
+  if(event.event==='tiktok_series_search')result={results:event.results,notice:event.notice};
+  if(event.event==='error')result={error:event.message};
+ });
+ await job.done;
+ return result;
+}
+function tiktokSeriesID(row){
+ if(row.platform!=='TikTok短剧')return null;
+ return /^https:\/\/www\.tiktok\.com\/shortdrama\/episode\/(\d+)\/[1-9]\d*\/?$/.exec(row.url)?.[1]??null;
+}
+function shortDramaSeriesKey(row){
+ const native=tiktokSeriesID(row);
+ if(native)return `TikTok-${native}`;
+ if(row.platform!=='DramaGo 短剧')return null;
+ const publicID=/^https:\/\/dramago\.watch\/drama\/(\d+)\/ep-[1-9]\d*$/.exec(row.url)?.[1];
+ return publicID?`DramaGo-${publicID}`:null;
+}
+function seriesOutputTitle(seriesID){
+ if(!seriesID)return undefined;
+ const episodes=rows.filter(row=>shortDramaSeriesKey(row)===seriesID);
+ return episodes.find(row=>typeof row.seriesTitle==='string')?.seriesTitle??(episodes.length>1?'':undefined);
+}
+function runNext(){
+ if(paused||closing)return;
+ while(active.size<tiktokParallelLimit){
+  const row=rows.find(row=>!row.finished&&!row.active);
+  if(!row)return;
+  const seriesID=shortDramaSeriesKey(row), current=active.values().next().value;
+  if(current&&(!seriesID||current.seriesID!==seriesID||current.seriesTitle===undefined))return;
+  const seriesTitle=current?current.seriesTitle:seriesOutputTitle(seriesID);
+  startDownload(row,seriesID,seriesTitle);
+ }
+}
+async function startDownload(row,seriesID,seriesTitle){
+ row.active=true;row.state='正在获取视频信息…';notice='';
+ const job=worker({mode:'download',text:row.url,output:preferences.outputDirectory,series_title:seriesTitle},event=>{
+  if(closing)return;
+  if(row.finished&&(event.event!=='result'||event.result?.status!=='success'))return;
+  if(event.event==='stage')row.state=event.message;
+  if(event.event==='progress'){row.bytes=event.downloaded;row.speed=event.speed;row.state='正在下载';}
+  if(event.event==='result'){row.files=event.result.files||[];row.cancelled=event.result.status==='cancelled';row.failed=event.result.status!=='success'&&!row.cancelled;row.finished=true;row.state=row.cancelled?'已停止':row.failed?(event.result.error||'下载未完成，可重试'):'下载完成';save();}
+  if(event.event==='error'||event.event==='cancelled'){row.finished=true;row.failed=event.event==='error';row.cancelled=event.event==='cancelled';row.state=event.message;}
+  update();
+ });
+ active.set(row.id,{job,seriesID,seriesTitle});save();update();await job.done;
+ active.delete(row.id);
+ if(closing)return;
+ if(!row.finished){row.failed=true;row.finished=true;row.state='下载组件意外结束，请重试。';}
+ row.active=false;save();update();runNext();
+}
+function checkedRow(id){return rows.find(r=>r.id===id);}
+function knownFile(file){return history().concat(rows.flatMap(r=>r.files||[])).find(f=>f.path===file);}
+async function action(type,value){
+ switch(type){
+ case 'add':await enqueue(value);break;
+ case 'addTikTokSeries':if(typeof value?.title==='string')await enqueue(value.text,value.title.slice(0,256));break;
+ case 'tiktokSeries':return queryTikTokSeries('tiktok_series',value);
+ case 'tiktokTitleSearch':return queryTikTokSeries('tiktok_series_search',value);
+ case 'openTikTokSearch':if(typeof value==='string'&&value.trim()&&value.length<=160){
+  const url=new URL('https://www.tiktok.com/search');url.searchParams.set('q',value);await shell.openExternal(url.href);
+ }break;
+ case 'paste':await enqueue(clipboard.readText());break;
+ case 'pause':paused=!paused;update();runNext();break;
+ case 'stop':{const row=checkedRow(value);if(!row||row.finished)return;row.cancelled=true;row.finished=true;row.state='已停止';active.get(row.id)?.job.stop();save();update();runNext();break;}
+ case 'retry':{const row=checkedRow(value);if(row&&!row.active){Object.assign(row,{finished:false,failed:false,cancelled:false,state:'等待下载',files:[],bytes:0});save();update();runNext();}break;}
+ case 'remove':active.get(value)?.job.stop();rows=rows.filter(r=>r.id!==value);save();update();runNext();break;
+ case 'clear':rows=rows.filter(r=>!r.finished||r.active);save();update();break;
+ case 'folder':fs.mkdirSync(preferences.outputDirectory,{recursive:true});await shell.openPath(preferences.outputDirectory);break;
+ case 'play':case 'reveal':{const file=knownFile(value);if(!file||!fs.existsSync(file.path)){notice='文件已被移动或删除。';update();break;}if(type==='play')await shell.openPath(file.path);else shell.showItemInFolder(file.path);break;}
+ case 'chooseFolder':{if(active.size)break;const pick=await dialog.showOpenDialog(win,{title:'选择统一下载目录',defaultPath:preferences.outputDirectory,properties:['openDirectory','createDirectory']});if(!pick.canceled){preferences.outputDirectory=pick.filePaths[0];save();update();}break;}
+ case 'useBrowser':preferences.useBrowser=value===true;save();update();break;
+ case 'importCookie':{const pick=await dialog.showOpenDialog(win,{title:'导入本机 Netscape 格式 Cookie 文件',properties:['openFile'],filters:[{name:'Cookie文本文件',extensions:['txt']}]});
+ if(!pick.canceled){const content=fs.readFileSync(pick.filePaths[0],'utf8');if(content.length>2*1024*1024||!content.includes('Netscape HTTP Cookie File')){notice='请选择 Netscape 格式的 Cookie 文本文件。';update();break;}
+ const dest=path.join(support,'cookies.txt');fs.writeFileSync(dest,content,{mode:0o600});preferences.cookieFile=dest;save();update();}break;}
+ case 'clearCookie':preferences.cookieFile='';try{fs.unlinkSync(path.join(support,'cookies.txt'));}catch{}save();update();break;
+ }
+ return snapshot();
+}
+app.whenReady().then(()=>{
+ win=new BrowserWindow({width:960,height:650,minWidth:800,minHeight:520,title:'拾影下载',icon:path.join(__dirname,'icon.png'),backgroundColor:'#292929',webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+ win.webContents.on('will-navigate',event=>event.preventDefault());win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+ win.webContents.session.setPermissionRequestHandler((contents,permission,callback)=>callback(false));
+ const page=pathToFileURL(path.join(__dirname,'index.html')).href;
+ ipcMain.handle('state',(event)=>{if(event.senderFrame.url!==page)throw Error('页面无效');return snapshot();});
+ ipcMain.handle('action',async(event,type,value)=>{if(event.senderFrame.url!==page)throw Error('页面无效');try{return await action(type,value);}catch{notice='操作未完成，请检查保存目录和组件后重试。';update();return snapshot();}});
+ Menu.setApplicationMenu(Menu.buildFromTemplate([{label:'文件',submenu:[{label:'添加链接…',accelerator:'CmdOrCtrl+N',click:()=>win.webContents.send('show-add')},{label:'粘贴链接并下载',accelerator:'CmdOrCtrl+Shift+V',click:()=>enqueue(clipboard.readText())},{type:'separator'},{role:'quit',label:'退出'}]},{label:'编辑',submenu:[{role:'undo',label:'撤销'},{role:'redo',label:'重做'},{type:'separator'},{role:'cut',label:'剪切'},{role:'copy',label:'复制'},{role:'paste',label:'粘贴'},{role:'selectAll',label:'全选'}]},{label:'查看',submenu:[{role:'resetZoom',label:'实际大小'},{role:'zoomIn',label:'放大'},{role:'zoomOut',label:'缩小'}]}]));
+ win.loadFile(path.join(__dirname,'index.html'));win.on('closed',()=>{win=null;app.quit();});runNext();
+});
+app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.focus();}});
+app.on('before-quit',event=>{if(workers.size&&!closing){event.preventDefault();closing=true;paused=true;for(const item of workers)fs.writeFileSync(item.cancel,'stop');Promise.allSettled([...workers].map(w=>new Promise(r=>w.child.once('close',r)))).then(()=>app.quit());setTimeout(()=>{for(const w of workers){spawn('taskkill.exe',['/PID',String(w.child.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'});}app.exit();},20000).unref();}});

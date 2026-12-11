@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' file:; connect-src 'none'; object-src 'none'; base-uri 'none'"><title>拾影下载</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="icon-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
+<symbol id="icon-paste" viewBox="0 0 24 24"><rect x="7" y="4" width="13" height="17" rx="2"/><path d="M11 4V2h5v2M7 7H4v12h3"/></symbol>
+<symbol id="icon-pause" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 8v8m6-8v8"/></symbol>
+<symbol id="icon-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4Z"/></symbol>
+<symbol id="icon-folder" viewBox="0 0 24 24"><path d="M3 7V4h7l2 3h9v13H3Zm0 3h18"/></symbol>
+<symbol id="icon-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+<symbol id="icon-close" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 8 8 8m0-8-8 8"/></symbol>
+<symbol id="icon-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v7H7"/></symbol>
+<symbol id="icon-settings" viewBox="0 0 24 24"><path d="m9 3-1 3-3 1-2 5 2 5 3 1 1 3h6l1-3 3-1 2-5-2-5-3-1-1-3Z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="icon-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 14v7h16v-7"/></symbol>
+<symbol id="icon-video" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m10 8 6 4-6 4Z"/></symbol>
+<symbol id="icon-retry" viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0 0 6M20 3v7h-7"/></symbol>
+<symbol id="icon-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+</defs></svg>
+<div id="searchbar" hidden><svg><use href="#icon-search"/></svg><input id="search" type="search" placeholder="搜索下载任务" aria-label="搜索下载任务"><button id="close-search" class="icon" title="关闭搜索" aria-label="关闭搜索"><svg><use href="#icon-close"/></svg></button></div>
+<main id="dropzone" tabindex="-1"><div id="empty"><svg class="empty-icon"><use href="#icon-download"/></svg><h1>把视频链接拖到这里</h1><p>也可以直接粘贴链接，或点左下角的添加按钮</p><p class="platforms">红果 · 抖音 · TikTok / 短剧 · 快手 · B站 · YouTube</p></div><div id="rows" role="list" aria-label="下载任务"></div><p id="no-match" hidden>没有找到匹配的下载任务</p></main>
+<footer><button class="icon" id="add" title="添加链接（Ctrl+N）" aria-label="添加链接"><svg><use href="#icon-plus"/></svg></button><button class="icon" id="paste" title="粘贴链接并下载" aria-label="粘贴链接并下载"><svg><use href="#icon-paste"/></svg></button><button class="icon" id="pause" title="当前任务完成后暂停队列" aria-label="暂停队列"><svg><use href="#icon-pause"/></svg></button><span id="status" role="status" aria-live="polite">没有下载</span><button class="icon" id="folder" title="打开下载目录" aria-label="打开下载目录"><svg><use href="#icon-folder"/></svg></button><button class="icon" id="find" title="搜索任务" aria-label="搜索任务"><svg><use href="#icon-search"/></svg></button><button class="icon" id="clear" title="清空已完成任务，保留文件" aria-label="清空已完成任务"><svg><use href="#icon-close"/></svg></button><button class="icon" id="history" title="下载历史" aria-label="下载历史"><svg><use href="#icon-clock"/></svg></button><button class="icon" id="settings" title="设置" aria-label="设置"><svg><use href="#icon-settings"/></svg></button></footer>
+<dialog id="add-dialog"><form method="dialog"><h2>添加下载</h2><div class="tabs" role="tablist"><button type="button" role="tab" aria-selected="true" id="links-tab">视频链接</button><button type="button" role="tab" aria-selected="false" id="tiktok-tab">短剧整剧</button><button type="button" role="tab" aria-selected="false" id="hongguo-tab">红果剧集编号</button></div><section id="links-fields"><label for="link-text">作品网址或完整分享文本，多条链接可一起添加</label><textarea id="link-text" rows="6" placeholder="粘贴视频链接或分享文本"></textarea></section>
+  <section id="tiktok-fields" hidden>
+   <div class="tiktok-title-line">
+    <input id="tiktok-title" type="search" maxlength="160" placeholder="TikTok 短剧名称或关键词" aria-label="TikTok 短剧名称或关键词">
+    <button id="tiktok-find-title" type="button" disabled>搜剧名</button>
+   </div>
+   <p id="tiktok-title-status" class="muted" role="status" hidden></p>
+   <div id="tiktok-matches" hidden></div>
+   <button id="tiktok-open-search" type="button" hidden>在 TikTok 搜索</button>
+   <label for="tiktok-link">粘贴 TikTok 任意一集，或你选定的 DramaGo 剧集页链接。</label>
+   <textarea id="tiktok-link" rows="2" placeholder="TikTok 或 DramaGo 短剧链接"></textarea>
+   <p id="tiktok-status" class="muted" role="status"></p>
+   <button id="tiktok-retry" type="button" hidden>重试</button>
+  </section>
+  <section id="hongguo-fields" hidden><label for="series">红果剧集编号</label><input id="series" inputmode="numeric" placeholder="输入剧集编号"><div class="episode-line"><label for="episode">下载第</label><input id="episode" inputmode="numeric" type="number" min="1" max="9999" value="1"><span>集</span><label class="check"><input id="all" type="checkbox">全部剧集</label></div><p class="muted">默认只下载指定单集。整剧需明确勾选全部剧集。</p></section><p id="add-error" class="error" role="alert" hidden></p><div class="actions"><button value="cancel">取消</button><button type="button" id="submit" class="primary">添加并下载</button></div></form></dialog>
+<dialog id="history-dialog"><header><h2>下载历史</h2><button data-close="history-dialog">完成</button></header><input type="search" id="history-search" placeholder="搜索历史文件" aria-label="搜索历史文件"><div id="history-rows"></div></dialog>
+<dialog id="settings-dialog"><header><h2>下载设置</h2><button data-close="settings-dialog">完成</button></header><h3>统一保存位置</h3><div class="setting-line"><span id="output"></span><button id="choose-folder">更改…</button></div><p class="muted">新视频直接放入此文件夹，重名自动编号，历史文件保持原位。</p><hr><h3>登录状态</h3><label class="check"><input type="checkbox" id="use-browser">使用这台 Windows 的 Chrome 登录状态</label><p class="muted">仅向对应网站请求视频，不显示 Cookie，不上传第三方。首次使用需在本机登录；Chrome 的保护机制可能使自动读取不可用。</p><div class="setting-line"><button id="import-cookie">导入 Cookie 文件…</button><button id="clear-cookie">移除导入</button><span id="cookie-status" class="muted"></span></div><hr><p class="muted">红果支持剧集编号与指定单集；TikTok 支持普通作品及短剧单集。视频号、PineDrama 尚未接通。</p><p class="muted" id="version"></p></dialog>
+<template id="task-template"><article class="task" role="listitem"><div class="preview"><svg><use href="#icon-video"/></svg></div><div class="task-body"><div class="heading"><strong></strong><span class="success" hidden><svg><use href="#icon-check"/></svg><span class="sr-only">下载完成</span></span><span class="platform"></span></div><p class="source"></p><progress class="progress" hidden aria-label="正在下载"></progress><p class="detail"></p></div><div class="task-actions"></div></article></template>
+<script src="renderer.js"></script></body></html>

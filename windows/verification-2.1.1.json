@@ -1,0 +1,47 @@
+[
+  {
+    "platform": "红果",
+    "status": "success",
+    "bytes": 14346128,
+    "width": 1080,
+    "height": 1920,
+    "duration": 145.641995,
+    "audio": true
+  },
+  {
+    "platform": "B站",
+    "status": "success",
+    "bytes": 12285806,
+    "width": 1280,
+    "height": 720,
+    "duration": 90.301973,
+    "audio": true
+  },
+  {
+    "platform": "快手",
+    "status": "success",
+    "bytes": 16079409,
+    "width": 720,
+    "height": 1280,
+    "duration": 75.5,
+    "audio": true
+  },
+  {
+    "platform": "YouTube",
+    "status": "success",
+    "bytes": 629172,
+    "width": 320,
+    "height": 240,
+    "duration": 18.947483,
+    "audio": true
+  },
+  {
+    "platform": "抖音",
+    "status": "success",
+    "bytes": 11066075,
+    "width": 1920,
+    "height": 1080,
+    "duration": 300.01,
+    "audio": true
+  }
+]

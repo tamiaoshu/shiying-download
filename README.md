@@ -1,0 +1,25 @@
+# 拾影下载
+
+拾影是本地视频下载工具。macOS 版使用 SwiftUI，Windows 版构建说明见 [windows/README.md](windows/README.md)。
+
+## 构建 macOS 版
+
+在 Apple 芯片 Mac 上安装 Xcode 命令行工具、Python 3.11 和 Node.js。当前应用运行时复用这台机器的 Hermes Python 环境和本机工具。对应平台的组件及版本见 [TikTok 来源](TIKTOK-SOURCES.md)、[移动端来源](MOBILE-SOURCES.md) 和 [产品说明](PRODUCT.md)。
+
+```sh
+./build.sh
+```
+
+首次构建会从 `requirements.txt` 和 Node 锁文件安装依赖。产物在 `build/拾影下载.app`。本机组件依照现有项目配置安装。运行 `./build.sh --install` 可安装到本机应用目录。
+
+## 下载列表
+
+TikTok 和 DramaGo 的同剧分集在主列表合并显示。点击剧名进入分集列表，可按集号查看和处理下载任务。
+
+## 测试
+
+```sh
+python3 -m unittest discover
+swiftc -parse-as-library Models.swift tests/DownloadListTests.swift -o /tmp/shiying-download-list-tests
+/tmp/shiying-download-list-tests
+```

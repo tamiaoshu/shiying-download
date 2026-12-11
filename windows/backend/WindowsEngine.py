@@ -1,0 +1,88 @@
+"""Windows DouK 适配；每次任务独立配置，不打包或继承Mac登录信息。"""
+import json, os, shutil, sqlite3, subprocess, tempfile, time
+from pathlib import Path
+from contextlib import contextmanager
+from Runtime import TOOLS, site_cookie, process_options
+from MacCore import links_from_text
+from Universal import verify_video
+
+@contextmanager
+def private_runtime():
+    root=Path(tempfile.mkdtemp(prefix='shiying-douk-'))
+    try:
+        yield root
+    finally:
+        # 某些Windows杀毒扫描/ARM转译会在进程退出后短暂锁住DLL。
+        # 敏感配置先单独移除，再重试清理二进制；清理锁不应否定有效成片。
+        config=root/'Volume/settings.json'
+        config.unlink(missing_ok=True)
+        for delay in (0,.15,.4,1,2,4):
+            if delay:time.sleep(delay)
+            try:
+                shutil.rmtree(root)
+                break
+            except (PermissionError,OSError):
+                pass
+
+MEDIA={'.mp4','.mov','.webm','.mkv','.jpg','.jpeg','.png','.webp'}
+
+def refresh_cookie():
+    # 读取只在Windows用户主动开启登录选项时由Runner调用，明文不回传界面。
+    return len(site_cookie('douyin.com'))
+
+def download_one(platform,url,output,timeout):
+    binary=TOOLS/'DouK'/'DouK-Downloader.exe'
+    result={'platform':platform,'url':url,'status':'failed','files':[]}
+    if not binary.is_file():
+        result['error']='缺少抖音下载组件，请重新安装拾影下载。';return result
+    output=Path(output);output.mkdir(parents=True,exist_ok=True)
+    with private_runtime() as root:
+        for source in binary.parent.iterdir():
+            if source.name=='Volume':continue
+            dest=root/source.name
+            if source.is_dir():shutil.copytree(source,dest,copy_function=shutil.copyfile)
+            else:shutil.copyfile(source,dest)
+        exe=root/binary.name
+        environment={**os.environ,'PYTHONIOENCODING':'utf-8','NO_COLOR':'1','TERM':'dumb'}
+        # 上游程序首次运行生成自己的默认数据库与配置，不使用其他机器的文件。
+        # 与本用户已使用的同版本 DouK 保持一致，按首次启动流程选择中文并完成初始化。
+        # 直接传 q 会停在语言选择，下一次的下载菜单编号会被误当成语言编号。
+        initialized = subprocess.run([str(exe)],input='1\nYES\nq\n',cwd=root,capture_output=True,text=True,
+                       encoding='utf-8',errors='replace',timeout=45,env=environment,**process_options())
+        config=root/'Volume/settings.json'
+        if initialized.returncode != 0 or not config.exists():
+            result['error']='抖音组件初始化未完成，请重试。';return result
+        with sqlite3.connect(root/'Volume/DouK-Downloader.db') as db:
+            db.execute("UPDATE config_data SET VALUE=0 WHERE NAME IN ('Logger','Record')")
+            db.execute("UPDATE option_data SET VALUE='zh_CN' WHERE NAME='Language'")
+        settings=json.loads(config.read_text(encoding='utf-8-sig'))
+        # 上游会清理 folder_name 开头的点；不要把隐藏任务目录名作为它的文件夹名。
+        # 固定子目录始终留在任务目录内，再由统一发布逻辑平铺成片。
+        settings.update(root=str(output),folder_name='media',run_command='',
+                        storage_format='',max_retry=2,download=True,folder_mode=False)
+        if os.environ.get('SHIYING_USE_BROWSER')=='1' or os.environ.get('SHIYING_COOKIE_FILE'):
+            try:
+                domain='douyin.com' if platform=='抖音' else 'tiktok.com'
+                settings['cookie' if platform=='抖音' else 'cookie_tiktok']='; '.join(c.name+'='+c.value for c in site_cookie(domain))
+            except Exception:pass
+        config.write_text(json.dumps(settings,ensure_ascii=False),encoding='utf-8')
+        menu='2' if platform=='抖音' else '13'
+        proc=subprocess.Popen([str(exe)],cwd=root,stdin=subprocess.PIPE,stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT,env=environment,**process_options())
+        try:
+            log,_=proc.communicate(('5\n'+menu+'\n1\n'+url+'\nq\n').encode('utf-8'),timeout=timeout)
+        except subprocess.TimeoutExpired:
+            proc.kill();proc.communicate();result['error']='抖音下载超时，请检查网络后重试。';return result
+        files=[]
+        for path in output.rglob('*'):
+            if path.is_file() and path.suffix.lower() in MEDIA:
+                if path.suffix.lower() in {'.jpg','.jpeg','.png','.webp'}:
+                    if path.stat().st_size:files.append({'path':str(path),'bytes':path.stat().st_size})
+                else:
+                    try:files.append(verify_video(path))
+                    except Exception:pass
+        if files:
+            result.update(status='success',files=files)
+        else:
+            result['error']='抖音未返回有效视频。请在Windows的Chrome确认可播放，并在设置中开启登录或导入Cookie文件后重试。'
+    return result

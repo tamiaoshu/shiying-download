@@ -1,0 +1,192 @@
+'use strict';
+const $=id=>document.getElementById(id),api=window.shiying;
+let state={rows:[],history:[],preferences:{}},addMode='links';
+let seriesPreview=null,lookupRevision=0,lookupTimer;
+let titleSearchRevision=0;
+const icon=name=>{const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),use=document.createElementNS('http://www.w3.org/2000/svg','use');use.setAttribute('href','#icon-'+name);svg.append(use);return svg;};
+function button(symbol,label,action){const b=document.createElement('button');b.className='icon';b.title=label;b.setAttribute('aria-label',label);b.append(icon(symbol));b.onclick=action;return b;}
+const call=(type,value)=>api.action(type,value).then(render);
+function bytes(value){if(!value)return '0 B';const units=['B','KB','MB','GB'];const n=Math.min(3,Math.floor(Math.log(value)/Math.log(1000)));return (value/1000**n).toFixed(n>0?1:0)+' '+units[n];}
+function filename(path){return (path||'').split(/[\\/]/).pop();}
+function detail(file){return [file.width&&file.height?file.width+' × '+file.height:'',file.duration?Math.floor(file.duration/60)+':'+String(Math.floor(file.duration%60)).padStart(2,'0'):'',bytes(file.bytes),file.audio===false?'无音轨':''].filter(Boolean).join(' · ');}
+function source(row){if(row.url?.startsWith('hongguo://')){const url=new URL(row.url);return '红果剧集 '+url.pathname.slice(1)+' · '+(url.searchParams.get('episode')?'第 '+url.searchParams.get('episode')+' 集':'全部剧集');}return row.url||row.date?.slice(0,10)||'';}
+function item(row,isHistory=false){
+ const node=$('task-template').content.firstElementChild.cloneNode(true),file=isHistory?row:row.files?.[0];
+ node.querySelector('strong').textContent=file?filename(file.path):row.platform+'视频';node.querySelector('.platform').textContent=row.platform;
+ node.querySelector('.source').textContent=source(row);node.querySelector('.detail').textContent=isHistory||file&&!row.failed?detail(file)+(row.files?.length>1?' · '+row.files.length+' 个文件':''):row.state;
+ if(row.active&&row.bytes)node.querySelector('.detail').textContent='正在下载 · '+bytes(row.bytes)+(row.speed?' · '+bytes(row.speed)+'/秒':'');
+ node.querySelector('.detail').classList.toggle('failed',!!row.failed);
+ node.querySelector('.progress').hidden=!row.active;node.querySelector('.success').hidden=isHistory||!row.finished||row.failed||row.cancelled;
+ if(file?.thumbnail){const img=document.createElement('img');img.alt='视频预览';node.querySelector('.preview').append(img);img.src=new URL('file:///'+file.thumbnail.replace(/\\/g,'/')).href;img.hidden=false;node.querySelector('.preview>svg').remove();img.onerror=()=>{img.hidden=true;};}
+ const actions=node.querySelector('.task-actions');
+ if(file){actions.append(button('play','播放视频',()=>call('play',file.path)),button('folder','显示文件',()=>call('reveal',file.path)));}
+ if(!isHistory){
+  if(!row.finished||row.active)actions.append(button('close','停止此任务',()=>call('stop',row.id)));
+  else if(row.failed||row.cancelled)actions.append(button('retry','重试下载',()=>call('retry',row.id)));
+ }
+ return node;
+}
+function render(next){
+ state=next;const query=$('search').value.toLowerCase(),shown=state.rows.filter(r=>(r.url+' '+r.platform+' '+(r.files||[]).map(f=>filename(f.path)).join(' ')).toLowerCase().includes(query));
+ $('empty').hidden=state.rows.length>0;$('no-match').hidden=!state.rows.length||shown.length>0;$('rows').replaceChildren(...shown.map(r=>item(r)));
+ const pending=state.rows.filter(r=>!r.finished).length,completed=state.rows.filter(r=>r.finished&&!r.failed&&!r.cancelled).length,failed=state.rows.filter(r=>r.failed).length,current=state.rows.filter(r=>r.active);
+ const downloading=current.length>1?'TikTok 短剧 · '+current.length+' 集下载中':current[0]?.platform+'下载中';
+ $('status').textContent=state.notice||(state.resolving?'正在添加链接…':current.length?downloading+(state.paused?' · 完成后暂停队列':''):state.paused&&pending?'队列已暂停 · '+pending+' 项等待':!state.rows.length?'没有下载':completed+' 项完成'+(failed?' · '+failed+' 项未完成':''));
+ $('status').classList.toggle('error',!!state.notice);$('pause').replaceChildren(icon(state.paused?'play':'pause'));$('pause').disabled=!state.busy&&!pending;
+ $('pause').title=state.paused?'继续队列':'当前下载完成后暂停队列';$('pause').setAttribute('aria-label',$('pause').title);$('clear').disabled=!state.rows.some(r=>r.finished&&!r.active);
+ $('output').textContent=state.preferences.outputDirectory;$('choose-folder').disabled=state.busy;$('use-browser').checked=state.preferences.useBrowser;
+ $('cookie-status').textContent=state.preferences.cookieFile?'已导入本机文件':'';$('clear-cookie').disabled=!state.preferences.cookieFile;$('version').textContent='拾影下载 '+state.version+' · Windows 版';
+ updateAddButton();if($('history-dialog').open)renderHistory();
+}
+function renderHistory(){const q=$('history-search').value.toLowerCase(),files=state.history.filter(f=>(filename(f.path)+' '+f.platform).toLowerCase().includes(q));$('history-rows').replaceChildren(...files.map(f=>item(f,true)));if(!files.length){const p=document.createElement('p');p.className='muted';p.textContent=q?'没有匹配的历史文件':'已保存的视频会在这里显示。';$('history-rows').append(p);}}
+function showAdd(){
+ if(document.querySelector('dialog[open]'))return;
+ $('add-error').hidden=true;
+ $('add-dialog').showModal();
+ focusAddField();
+}
+function focusAddField(){
+ $({links:'link-text',hongguo:'series',tiktok:'tiktok-link'}[addMode]).focus();
+}
+$('add').onclick=showAdd;api.onAdd(showAdd);$('paste').onclick=()=>call('paste');$('pause').onclick=()=>call('pause');$('folder').onclick=()=>call('folder');$('clear').onclick=()=>call('clear');
+$('find').onclick=()=>{$('searchbar').hidden=!$('searchbar').hidden;if(!$('searchbar').hidden)$('search').focus();};$('search').oninput=()=>render(state);$('close-search').onclick=()=>{$('search').value='';$('searchbar').hidden=true;render(state);};
+$('history').onclick=()=>{renderHistory();$('history-dialog').showModal();};$('history-search').oninput=renderHistory;$('settings').onclick=()=>$('settings-dialog').showModal();
+for(const b of document.querySelectorAll('[data-close]'))b.onclick=()=>$(b.dataset.close).close();
+$('choose-folder').onclick=()=>call('chooseFolder');$('use-browser').onchange=()=>call('useBrowser',$('use-browser').checked);$('import-cookie').onclick=()=>call('importCookie');$('clear-cookie').onclick=()=>call('clearCookie');
+function updateAddButton(){
+ const button=$('submit');
+ button.disabled=addMode==='tiktok'&&!seriesPreview;
+ button.textContent=addMode==='tiktok'
+  ? (seriesPreview?(state.paused?'加入 ':'下载 ')+seriesPreview.links.length+' 集':'下载分集')
+  : (state.paused?'加入队列':'添加并下载');
+}
+function reportTikTokLookup(message,error=false){
+ const status=$('tiktok-status');
+ status.textContent=message;
+ status.classList.toggle('error',error);
+ $('tiktok-retry').hidden=!error;
+}
+function resetTitleSearch(){
+ titleSearchRevision++;
+ $('tiktok-find-title').disabled=!$('tiktok-title').value.trim();
+ $('tiktok-title-status').hidden=true;
+ $('tiktok-matches').replaceChildren();
+ $('tiktok-matches').hidden=true;
+ $('tiktok-open-search').hidden=true;
+}
+async function searchTikTokTitles(){
+ const title=$('tiktok-title').value.trim();
+ if(!title)return;
+ resetTitleSearch();
+ const revision=titleSearchRevision;
+ $('tiktok-link').value='';
+ scheduleTikTokLookup();
+ const status=$('tiktok-title-status');
+ status.textContent='正在搜索短剧…';
+ status.hidden=false;
+ $('tiktok-find-title').disabled=true;
+ const fallback='剧名搜索未完成，请重试。';
+ const response=await api.action('tiktokTitleSearch',title).catch(()=>({error:fallback}));
+ if(revision!==titleSearchRevision||addMode!=='tiktok'||!$('add-dialog').open)return;
+ $('tiktok-find-title').disabled=false;
+ const results=response?.results||[];
+ if(results.length){
+  const buttons=results.map(match=>{
+   const select=document.createElement('button');
+   select.type='button';
+   const label=document.createElement('span');
+   label.textContent=match.title;
+   const detail=document.createElement('small');
+   detail.textContent=(match.total?'目录 '+match.total+' 集':match.local?'本机记录':'在线目录')+
+                        (results.filter(other=>other.title===match.title).length>1?' · '+match.id:'');
+   select.append(label,detail);
+   select.onclick=()=>{
+    resetTitleSearch();
+    $('tiktok-link').value=match.url;
+    scheduleTikTokLookup();
+   };
+   return select;
+  });
+  $('tiktok-matches').replaceChildren(...buttons);
+  $('tiktok-matches').hidden=false;
+  status.textContent=response.notice||'';
+  status.hidden=!response.notice;
+  return;
+ }
+ status.textContent=response?.error||response?.notice||'没有找到匹配的 TikTok 短剧，可换个剧名或关键词。';
+ $('tiktok-open-search').hidden=false;
+}
+function scheduleTikTokLookup(){
+ clearTimeout(lookupTimer);
+ const revision=++lookupRevision;
+ const text=$('tiktok-link').value.trim();
+ seriesPreview=null;
+ updateAddButton();
+ if(addMode!=='tiktok'||!text){reportTikTokLookup('');return;}
+ reportTikTokLookup('正在识别剧集…');
+ lookupTimer=setTimeout(async()=>{
+  const fallback='短剧识别未完成，请重试。';
+  const result=await api.action('tiktokSeries',text).catch(()=>({error:fallback}));
+  if(revision!==lookupRevision||!$('add-dialog').open)return;
+  seriesPreview=result?.series||null;
+  if(seriesPreview)reportTikTokLookup(seriesPreview.title+' · 共 '+seriesPreview.total+' 集'+
+    (seriesPreview.source?' · '+seriesPreview.source+' 公开片源 · 可下载 '+seriesPreview.links.length+' 集':''));
+  else reportTikTokLookup(result?.error||fallback,true);
+  updateAddButton();
+ },400);
+}
+for(const mode of ['links','tiktok','hongguo']){
+ $(mode+'-tab').onclick=()=>{
+  if(addMode===mode)return;
+  addMode=mode;
+  for(const name of ['links','tiktok','hongguo']){
+   $(name+'-fields').hidden=name!==mode;
+   $(name+'-tab').setAttribute('aria-selected',String(name===mode));
+  }
+  $('add-error').hidden=true;
+  resetTitleSearch();
+  scheduleTikTokLookup();
+  focusAddField();
+ };
+}
+$('tiktok-link').oninput=scheduleTikTokLookup;
+$('tiktok-retry').onclick=scheduleTikTokLookup;
+$('tiktok-title').oninput=resetTitleSearch;
+$('tiktok-find-title').onclick=searchTikTokTitles;
+$('tiktok-title').onkeydown=event=>{
+ if(event.key==='Enter'){
+  event.preventDefault();
+  if(!$('tiktok-find-title').disabled)searchTikTokTitles();
+ }
+};
+$('tiktok-open-search').onclick=()=>call('openTikTokSearch',$('tiktok-title').value.trim());
+$('add-dialog').onclose=()=>{
+ $('tiktok-link').value='';
+ $('tiktok-title').value='';
+ resetTitleSearch();
+ scheduleTikTokLookup();
+};
+$('all').onchange=()=>$('episode').disabled=$('all').checked;
+$('submit').onclick=()=>{
+ let text=$('link-text').value.trim();
+ const batch=addMode==='tiktok'?seriesPreview:null;
+ if(addMode==='tiktok'){
+  if(!batch)return;
+  text=batch.links.join('\n');
+ }else if(addMode==='hongguo'){
+  const series=$('series').value.trim(),episode=Number($('episode').value);
+  if(!/^\d{6,30}$/.test(series)||(!$('all').checked&&(!Number.isInteger(episode)||episode<1||episode>9999))){
+   $('add-error').textContent='请输入有效的剧集编号与集号。';$('add-error').hidden=false;return;
+  }
+  text='hongguo://series/'+series+($('all').checked?'':'?episode='+episode);
+ }
+ if(!text){$('add-error').textContent='请先粘贴视频链接。';$('add-error').hidden=false;return;}
+ $('add-dialog').close();
+ $('link-text').value='';
+ if(batch)call('addTikTokSeries',{text,title:batch.title});
+ else call('add',text);
+};
+document.addEventListener('paste',event=>{if(document.querySelector('dialog[open]')||['INPUT','TEXTAREA'].includes(document.activeElement.tagName))return;const text=event.clipboardData?.getData('text/plain');if(text){event.preventDefault();call('add',text);}});
+$('dropzone').addEventListener('dragover',event=>{event.preventDefault();$('dropzone').classList.add('dragging');});$('dropzone').addEventListener('dragleave',()=>$('dropzone').classList.remove('dragging'));
+$('dropzone').addEventListener('drop',event=>{event.preventDefault();$('dropzone').classList.remove('dragging');const text=event.dataTransfer.getData('text/uri-list').split('\n').filter(s=>!s.startsWith('#')).join('\n')||event.dataTransfer.getData('text/plain');if(text)call('add',text);});
+api.onState(render);api.state().then(render);

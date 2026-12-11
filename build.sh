@@ -1,0 +1,32 @@
+#!/bin/zsh
+set -eu
+cd "$(dirname "$0")"
+app='build/拾影下载.app'
+if [[ ! -d vendor/yt_dlp ]]; then
+  "${SHIYING_PYTHON:-$HOME/.hermes/hermes-agent/venv/bin/python3}" -m pip install --target vendor -r requirements.txt
+fi
+if [[ ! -d HongguoBackend/node_modules ]]; then
+  npm --prefix HongguoBackend ci --omit=dev
+fi
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+swiftc -parse-as-library -O -target arm64-apple-macosx14.0 -framework SwiftUI -framework AppKit Models.swift QueueView.swift Main.swift -o "$app/Contents/MacOS/ShiyingDownload"
+cp Info.plist "$app/Contents/Info.plist"
+cp AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
+cp Runner.py "$app/Contents/Resources/Runner.py"
+cp Universal.py "$app/Contents/Resources/Universal.py"
+cp Xiaohongshu.py "$app/Contents/Resources/Xiaohongshu.py"
+cp Channels.py "$app/Contents/Resources/Channels.py"
+cp TikTok.py "$app/Contents/Resources/TikTok.py"
+cp TikTokSeries.py "$app/Contents/Resources/TikTokSeries.py"
+cp DramaGo.py "$app/Contents/Resources/DramaGo.py"
+cp TikTokSearch.py "$app/Contents/Resources/TikTokSearch.py"
+cp Runtime.py "$app/Contents/Resources/Runtime.py"
+cp Storage.py "$app/Contents/Resources/Storage.py"
+cp Hongguo.py "$app/Contents/Resources/Hongguo.py"
+ditto HongguoBackend "$app/Contents/Resources/HongguoBackend"
+ditto vendor "$app/Contents/Resources/vendor"
+cp download.py "$app/Contents/Resources/download.py"
+codesign --force --deep --sign - "$app"
+if [[ "${1:-}" == '--install' ]]; then
+  ditto "$app" '/Users/mac/Applications/拾影下载.app'
+fi

@@ -1,0 +1,45 @@
+[
+  {
+    "name": "douk.zip",
+    "url": "https://github.com/JoeanAmier/TikTokDownloader/releases/download/5.8/DouK-Downloader_V5.8_Windows_X64.zip",
+    "sha256": "c96342ef1256b708b26ab742cac2e6f29aed78e40c82d52098af01737951910c",
+    "project": "https://github.com/JoeanAmier/TikTokDownloader",
+    "version": "5.8"
+  },
+  {
+    "name": "tiktok_crawler.exe",
+    "url": "https://github.com/hatienl0i2612/tiktok-crawler/releases/download/v1.1.9/tiktok_crawler-windows-amd64.exe",
+    "sha256": "dd8b2eeab76560b368f0e469ec7601e4810453c9b12499f2a8e74867b7732b51",
+    "project": "https://github.com/hatienl0i2612/tiktok-crawler",
+    "version": "v1.1.9"
+  },
+  {
+    "name": "channels.zip",
+    "url": "https://github.com/ltaoo/wx_channels_download/releases/download/v260907/wx_video_download_v260907_windows_x86_64.zip",
+    "sha256": "2d4903ed994292ffa1ad019f8524c7b0bf37c25e0966a2e7903de90f3fb678ab",
+    "project": "https://github.com/ltaoo/wx_channels_download",
+    "version": "v260907"
+  },
+  {
+    "name": "ffmpeg.zip",
+    "url": "https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl-shared.zip",
+    "sha256": "86e7d2cc17db00284cc8cfbb942374409e1650462ad560a98b21b34efb34de28",
+    "project": "https://github.com/yt-dlp/FFmpeg-Builds",
+    "version": "latest"
+  },
+  {
+    "name": "python.zip",
+    "url": "https://www.python.org/ftp/python/3.13.9/python-3.13.9-embed-amd64.zip",
+    "sha256": "91d828c2da3a029b41699e918674a0cb379c02cf20dab9c501306885f837402a",
+    "project": "https://www.python.org",
+    "version": "3.13.9"
+  },
+  {
+    "name": "electron.zip",
+    "url": "https://github.com/electron/electron/releases/download/v45.2.1/electron-v45.2.1-win32-x64.zip",
+    "sha256": "7c342aee45d5b4ccafe5dfe9037028796b082735a576e21e2b4e2d8422ebb727",
+    "project": "https://github.com/electron/electron",
+    "version": "45.2.1",
+    "bytes": 158187314
+  }
+]
