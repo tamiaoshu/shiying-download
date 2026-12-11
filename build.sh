@@ -28,5 +28,20 @@ ditto vendor "$app/Contents/Resources/vendor"
 cp download.py "$app/Contents/Resources/download.py"
 codesign --force --deep --sign - "$app"
 if [[ "${1:-}" == '--install' ]]; then
-  ditto "$app" '/Users/mac/Applications/拾影下载.app'
+  install_dir="${SHIYING_INSTALL_DIRECTORY:-$HOME/Applications}"
+  destination="$install_dir/拾影下载.app"
+  mkdir -p "$install_dir" .backups
+  stage=$(mktemp -d "$install_dir/.shiying-install.XXXXXX")
+  ditto "$app" "$stage/拾影下载.app"
+  codesign --verify --deep --strict "$stage/拾影下载.app"
+  backup=''
+  if [[ -e "$destination" ]]; then
+    backup=$(mktemp -d .backups/before-install.XXXXXX)
+    mv "$destination" "$backup/拾影下载.app"
+  fi
+  if ! mv "$stage/拾影下载.app" "$destination"; then
+    if [[ -n "$backup" ]]; then mv "$backup/拾影下载.app" "$destination"; fi
+    exit 1
+  fi
+  rmdir "$stage"
 fi
