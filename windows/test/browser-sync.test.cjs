@@ -72,3 +72,24 @@ test('扩展只在点击授权后读取当前网页配置的 Cookie',async()=>{
  assert.deepEqual(calls,['prepare','https://*.tiktok.com/*','profile','https://www.tiktok.com/','sync','remove']);
  assert.match(status.textContent,/同步成功/);
 });
+
+test('扩展给出可区分的本机组件错误，保持授权按钮禁用',async()=>{
+ const source=fs.readFileSync(path.join(__dirname,'../browser-extension/popup.js'),'utf8');
+ const examples=[
+  ['Specified native messaging host not found.',/找不到拾影组件/],
+  ['Access to the specified native messaging host is forbidden.',/浏览器拒绝连接/],
+  ['Native host has exited.',/拾影组件未能响应/],
+ ];
+ for(const [error,expected] of examples){
+  const status={},button={disabled:true};
+  await vm.runInNewContext(source,{
+   URL,document:{getElementById:id=>id==='sync'?button:status},
+   chrome:{
+    tabs:{query:async()=>[{id:7,url:'https://www.douyin.com/'}]},
+    runtime:{sendNativeMessage:async()=>{throw Error(error);}},
+   },
+  });
+  assert.match(status.textContent,expected);
+  assert.equal(button.disabled,true);
+ }
+});
