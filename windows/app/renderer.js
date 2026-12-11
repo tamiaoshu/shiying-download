@@ -90,6 +90,7 @@ function render(next){
  $('pause').title=state.paused?'继续队列':'当前下载完成后暂停队列';$('pause').setAttribute('aria-label',$('pause').title);$('clear').disabled=!state.rows.some(r=>r.finished&&!r.active);
  $('output').textContent=state.preferences.outputDirectory;$('choose-folder').disabled=state.busy;$('use-browser').checked=state.preferences.useBrowser;
  $('cookie-status').textContent=state.preferences.cookieFile?'已导入本机文件':'';$('clear-cookie').disabled=!state.preferences.cookieFile;$('version').textContent='拾影下载 '+state.version+' · Windows 版';
+ $('browser-sync-status').textContent=state.browserSyncStatus||'';
  updateAddButton();if($('history-dialog').open)renderHistory();
 }
 function renderHistory(){const q=$('history-search').value.toLowerCase(),files=state.history.filter(f=>(filename(f.path)+' '+f.platform).toLowerCase().includes(q));$('history-rows').replaceChildren(...files.map(f=>item(f,true)));if(!files.length){const p=document.createElement('p');p.className='muted';p.textContent=q?'没有匹配的历史文件':'已保存的视频会在这里显示。';$('history-rows').append(p);}}
@@ -118,6 +119,10 @@ for(const b of document.querySelectorAll('[data-close]'))b.onclick=()=>$(b.datas
 $('choose-folder').onclick=()=>call('chooseFolder');$('use-browser').onchange=()=>call('useBrowser',$('use-browser').checked);$('import-cookie').onclick=()=>call('importCookie');$('clear-cookie').onclick=()=>call('clearCookie');
 $('login-douyin').onclick=()=>call('openSiteLogin','douyin.com');
 $('login-tiktok').onclick=()=>call('openSiteLogin','tiktok.com');
+$('sync-douyin').onclick=()=>call('beginBrowserSync','douyin.com');
+$('sync-tiktok').onclick=()=>call('beginBrowserSync','tiktok.com');
+$('browser-extension').onclick=()=>call('openBrowserExtension');
+$('forget-browser-sync').onclick=()=>call('forgetBrowserSync');
 function updateAddButton(){
  const button=$('submit');
  button.disabled=(addMode==='tiktok'&&!seriesPreview)||(addMode==='collection'&&!collectionPreview);

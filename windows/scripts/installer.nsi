@@ -29,6 +29,12 @@ Section "拾影下载"
  WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ShiyingDownload" "NoModify" 1
 SectionEnd
 Section "Uninstall"
+ ReadRegStr $0 HKCU "Software\Google\Chrome\NativeMessagingHosts\com.shiying.download.browser" ""
+ StrCmp $0 "$INSTDIR\resources\app\browser-link\host\host.json" 0 +2
+ DeleteRegKey HKCU "Software\Google\Chrome\NativeMessagingHosts\com.shiying.download.browser"
+ ReadRegStr $0 HKCU "Software\Microsoft\Edge\NativeMessagingHosts\com.shiying.download.browser" ""
+ StrCmp $0 "$INSTDIR\resources\app\browser-link\host\host.json" 0 +2
+ DeleteRegKey HKCU "Software\Microsoft\Edge\NativeMessagingHosts\com.shiying.download.browser"
  Delete "$DESKTOP\拾影下载.lnk"
  RMDir /r "$SMPROGRAMS\拾影下载"
  !include "${UNINSTALLFILES}"

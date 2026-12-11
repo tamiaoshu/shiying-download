@@ -1,0 +1,7 @@
+{
+  "name": "com.shiying.download.browser",
+  "description": "拾影下载本机浏览器登录同步",
+  "path": "ShiyingBrowserLink.exe",
+  "type": "stdio",
+  "allowed_origins": ["chrome-extension://bgipikglgpojplceibcebknjahbneajc/"]
+}

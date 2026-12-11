@@ -1,0 +1,74 @@
+'use strict';
+
+const assert=require('node:assert/strict');
+const {createHash}=require('node:crypto');
+const fs=require('node:fs');
+const os=require('node:os');
+const path=require('node:path');
+const test=require('node:test');
+const vm=require('node:vm');
+const {BrowserSync}=require('../app/browser-sync.cjs');
+const extension=require('../browser-extension/manifest.json');
+const host=require('../browser-host/host.json');
+
+test('本机组件只接受随软件发布的扩展',()=>{
+ const id=createHash('sha256').update(Buffer.from(extension.key,'base64')).digest('hex').slice(0,32)
+  .replace(/[0-9a-f]/g,digit=>'abcdefghijklmnop'[parseInt(digit,16)]);
+ assert.deepEqual(host.allowed_origins,['chrome-extension://'+id+'/']);
+ assert.deepEqual(extension.optional_host_permissions,['https://*.douyin.com/*','https://*.tiktok.com/*']);
+ assert.equal(extension.incognito,'not_allowed');
+});
+
+test('一次同步只接收已发起的站点，成功后撤销票据',async t=>{
+ const folder=fs.mkdtempSync(path.join(os.tmpdir(),'shiying-browser-test-'));
+ const messages=[];
+ const bridge=new BrowserSync(folder,status=>messages.push(status));
+ t.after(()=>{bridge.forget();fs.rmSync(folder,{recursive:true,force:true});});
+ await bridge.begin('douyin.com');
+ const ticket=JSON.parse(fs.readFileSync(path.join(folder,'browser-sync.json')));
+ const address='http://127.0.0.1:'+ticket.port+'/sync';
+ const cookie={domain:'.douyin.com',name:'sessionid',value:'fixture',path:'/',secure:true};
+ const good={action:'sync',domain:'douyin.com',token:ticket.token,cookies:[cookie]};
+ async function send(body,headers={}){
+  return fetch(address,{method:'POST',headers:{
+   authorization:'Bearer '+ticket.token,'content-type':'application/json',...headers,
+  },body:JSON.stringify(body)});
+ }
+ assert.equal((await send(good,{origin:'https://example.org'})).status,403);
+ assert.equal((await send(good,{authorization:'Bearer invalid'})).status,403);
+ assert.equal((await send({...good,domain:'tiktok.com'})).status,409);
+ assert.equal((await send({...good,cookies:[{...cookie,domain:'.tiktok.com'}]})).status,400);
+ assert.deepEqual(bridge.get('douyin.com'),[]);
+ const mixed={...good,cookies:[cookie,{...cookie,domain:'.tiktok.com'},{...cookie,name:'expired',expirationDate:1}]};
+ assert.deepEqual(await (await send(mixed)).json(),{ok:true});
+ assert.deepEqual(bridge.get('douyin.com').map(({domain,name})=>({domain,name})),[{domain:'.douyin.com',name:'sessionid'}]);
+ assert.deepEqual(bridge.get('tiktok.com'),[]);
+ assert.equal(fs.existsSync(path.join(folder,'browser-sync.json')),false);
+ assert.match(messages.at(-1),/已同步/);
+ bridge.forget();
+ assert.deepEqual(bridge.get('douyin.com'),[]);
+});
+
+test('扩展只在点击授权后读取当前网页配置的 Cookie',async()=>{
+ const button={},status={},calls=[];
+ const context={URL,document:{getElementById:id=>id==='sync'?button:status},chrome:{
+  tabs:{query:async()=>[{id:7,url:'https://www.tiktok.com/shortdrama/episode/42/1'}]},
+  runtime:{sendNativeMessage:async(_host,request)=>{
+   calls.push(request.action);
+   return request.action==='prepare'?{ok:true,domain:'tiktok.com',token:'fixture'}:{ok:true};
+  }},
+  permissions:{
+   request:async({origins})=>{calls.push(origins[0]);return true;},
+   remove:async()=>{calls.push('remove');},
+  },
+  cookies:{
+   getAllCookieStores:async()=>[{id:'other',tabIds:[3]},{id:'profile',tabIds:[7]}],
+   getAll:async options=>{calls.push(options.storeId,options.url);return [];},
+  },
+ }};
+ await vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../browser-extension/popup.js'),'utf8'),context);
+ assert.deepEqual(calls,['prepare']);
+ await button.onclick();
+ assert.deepEqual(calls,['prepare','https://*.tiktok.com/*','profile','https://www.tiktok.com/','sync','remove']);
+ assert.match(status.textContent,/同步成功/);
+});

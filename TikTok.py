@@ -42,7 +42,7 @@ def crawler_error(message):
     if re.search(r'\b(?:http(?: status)?|status|code)[: =]+429\b', message):
         return '限流', 'TikTok 或代理线路返回了限流，请稍后重试。'
     if any(word in message for word in ('cookie', 'mstoken', 'login', 'empty signed response')):
-        guidance = ('请在下载设置打开「登录 TikTok」，确认该集能完整播放，再重试。' if WINDOWS else
+        guidance = ('请在下载设置同步 TikTok 浏览器登录，确认该集能完整播放，再重试。' if WINDOWS else
                     '请在 Chrome 打开该单集并确认能够播放，再重试。')
         return '会话', 'TikTok 需要有效网页会话。' + guidance
     if any(word in message for word in ('no episode', 'no downloadable', 'status 102', 'private', 'not found')):

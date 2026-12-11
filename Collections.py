@@ -157,7 +157,7 @@ def lookup_douyin(path, engine):
         if not completed.returncode and re.search(r'程序共处理\s*1\s*个合集，成功\s*1\s*个', log):
             return douyin_catalog(output, expected[1] if expected else None, seed[2] if seed else None)
         if '更新 Cookie' in log or '抖音 Cookie 未登录' in log:
-            guidance = ('请在下载设置打开「登录抖音」，登录后重试。' if WINDOWS else
+            guidance = ('请在下载设置同步抖音浏览器登录后重试。' if WINDOWS else
                         '请在下载设置更新抖音登录后重试。')
             raise ValueError('抖音没有返回可读取的合集数据。' + guidance)
         if '获取合集 ID 失败' in log or '获取作品 ID 或合集 ID 失败' in log:

@@ -1,10 +1,10 @@
 # 拾影下载 Windows 版
 
-适用于 Windows 10/11 x64。当前版本 2.1.8。Mac 版继续使用原生界面。
+适用于 Windows 10/11 x64。当前版本 2.1.9。Mac 版继续使用原生界面。
 
 ## 使用
 
-运行「拾影下载-2.1.8-Windows-x64-安装.exe」，按提示安装后打开桌面快捷方式。也可完整解压 ZIP 到本地文件夹，在解压目录中双击 ShiyingDownload.exe。
+运行「拾影下载-2.1.9-Windows-x64-安装.exe」，按提示安装后打开桌面快捷方式。也可完整解压 ZIP 到本地文件夹，在解压目录中双击 ShiyingDownload.exe。
 
 粘贴或拖入作品网址即可加入队列。Ctrl+N添加多个分享链接，Ctrl+Shift+V粘贴并下载。红果可在添加窗口输入剧集编号，默认只下指定单集，勾选全部剧集才下整剧。
 
@@ -20,7 +20,11 @@
 
 ## 本机登录
 
-在下载设置中点「登录抖音」或「登录 TikTok」，在打开的官网下载窗口完成登录，再回到列表重试。应用内登录与 Chrome 各自保存，登录态只供对应平台使用。TikTok 短剧目录可能先显示总集数，单集仍须具备网页播放权限。遇到会话问题时，该剧尚未执行的分集等待你登录后点击「重试失败分集」。
+已有 Chrome 或 Edge 登录时，在下载设置点「同步抖音」或「同步 TikTok」。在对应浏览器的网页标签点「拾影下载」扩展，选择「授权并同步」。同步成功后回到软件重试。若系统默认浏览器与已登录的浏览器不同，在已登录的 Chrome 或 Edge 打开同站点网页并点击扩展。
+
+首次使用在「首次使用或其他登录方式」点「打开扩展文件夹」。在 Chrome 的 `chrome://extensions` 或 Edge 的 `edge://extensions` 中启用开发者模式，选择「加载已解压的扩展程序」，选中拾影打开的文件夹。扩展只请求本次同步的站点权限。同步后的会话保留在拾影进程内，可在设置清除，重开软件后按需再次同步。
+
+「应用内登录抖音」与「应用内登录 TikTok」也可使用。TikTok 短剧的目录和实际播放权限分别判断。遇到会话问题时，登录后点「重试失败分集」。
 
 Windows 默认关闭读取 Chrome，按需在设置启用。Chrome 保护机制可能使自动读取失败，也可从本机导入 Netscape 格式的 Cookie 文本。导入文件保存在当前用户应用数据目录，可在设置中移除。
 
@@ -30,7 +34,7 @@ Windows 默认关闭读取 Chrome，按需在设置启用。Chrome 保护机制�
 
 组件固定版本和下载SHA256见组件来源.json及源码目录的 sources.lock.json。Windows专用wheel在构建时由PyPI安装；Mac的vendor、Cookie、设置与下载历史不参与打包。GPL组件和适配源代码、许可证随软件「源码与许可」目录及运行组件提供。
 
-开发源码位于 douk-video-tool/windows。用固定版本npm依赖，执行 scripts/fetch.py、scripts/prepare.py、npm run package。使用NSIS生成当前用户安装包，卸载只移除程序，下载和用户设置保留。
+开发源码位于 douk-video-tool/windows。安装固定版本 npm 依赖与 Go，执行 scripts/fetch.py、scripts/prepare.py、npm run package。使用 NSIS 生成当前用户安装包，卸载保留下载和用户设置。
 
 ## 2.1.1 修复
 

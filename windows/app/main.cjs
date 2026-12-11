@@ -8,6 +8,7 @@ const {pathToFileURL}=require('node:url');
 const {shortDramaEpisode,groupedWork}=require('./series.js');
 const {playlistFromVideo}=require('./collection-page.cjs');
 const {siteForRequest,openSiteLogin,readSiteCookies}=require('./site-session.cjs');
+const {BrowserSync,registerBrowserHost}=require('./browser-sync.cjs');
 app.setName('拾影下载');
 if(!app.requestSingleInstanceLock())app.quit();
 const support=process.env.SHIYING_DATA||path.join(app.getPath('appData'),'拾影下载');
@@ -22,6 +23,9 @@ const tiktokParallelLimit=3;
 const active=new Map();
 const workers=new Set();
 const collectionPreviews=new Map();
+let browserSyncStatus='';
+const browserSync=new BrowserSync(support,message=>{browserSyncStatus=message;update();});
+const browserFiles=path.join(__dirname,'..','browser-link');
 function atomic(file,value){const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(value,null,2),{mode:0o600});fs.renameSync(tmp,file);}
 function save(){atomic(configFile,preferences);atomic(queueFile,rows);}
 function history(){
@@ -32,7 +36,7 @@ function history(){
  }}catch{}
  return [...new Map(result.map(f=>[f.path,f])).values()].slice(0,300);
 }
-function snapshot(){return {rows,history:history(),paused,busy:active.size>0,resolving,notice,preferences,version:app.getVersion()};}
+function snapshot(){return {rows,history:history(),paused,busy:active.size>0,resolving,notice,preferences,browserSyncStatus,version:app.getVersion()};}
 function update(){if(win&&!win.isDestroyed())win.webContents.send('state',snapshot());}
 function worker(request,onEvent){
  const cancel=path.join(support,'.cancel-'+randomUUID());
@@ -47,7 +51,9 @@ function worker(request,onEvent){
  let pending='';child.stdout.setEncoding('utf8');child.stdout.on('data',data=>{pending+=data;let end;while((end=pending.indexOf('\n'))>=0){const line=pending.slice(0,end);pending=pending.slice(end+1);try{onEvent(JSON.parse(line));}catch{}}});
  child.stdin.on('error',()=>{});
  const domain=siteForRequest(request),useBrowser=preferences.useBrowser||!!preferences.cookieFile;
- void readSiteCookies(domain).catch(()=>[]).then(cookies=>{
+ const externalCookies=browserSync.get(domain);
+ const cookiesForTask=externalCookies.length?Promise.resolve(externalCookies):readSiteCookies(domain);
+ void cookiesForTask.catch(()=>[]).then(cookies=>{
   child.stdin.end(JSON.stringify({...request,site_session:cookies.length?{domain,cookies}:undefined,
    use_browser:(useBrowser||cookies.length>0)?'true':'false'})+'\n');
  });
@@ -211,6 +217,22 @@ async function action(type,value){
   const failedEpisode=value==='tiktok.com'?rows.find(row=>row.failed&&row.platform==='TikTok短剧'):null;
   openSiteLogin(value,win,failedEpisode?.url);
  }break;
+ case 'beginBrowserSync':if(value==='douyin.com'||value==='tiktok.com'){
+  try{
+   await registerBrowserHost(path.join(browserFiles,'host','host.json'));
+   await browserSync.begin(value);
+   const episode=value==='tiktok.com'?rows.findLast(row=>row.failed&&row.platform==='TikTok短剧'):null;
+   const target=episode&&/^https:\/\/www\.tiktok\.com\/shortdrama\/episode\/\d+\/[1-9]\d*\/?$/.test(episode.url)
+    ?episode.url:'https://www.'+value+'/';
+   await shell.openExternal(target);
+  }catch{
+   browserSync.close();
+   browserSyncStatus='浏览器同步未启动。请检查同步组件和默认浏览器设置。';
+  }
+ }break;
+ case 'openBrowserExtension':await shell.openPath(path.join(browserFiles,'extension'));break;
+ case 'forgetBrowserSync':
+  browserSync.forget();browserSyncStatus='本次同步的浏览器登录已清除。';update();break;
  case 'paste':await enqueue(clipboard.readText());break;
  case 'pause':paused=!paused;update();runNext();break;
  case 'stop':{const row=checkedRow(value);if(!row||row.finished)return;row.cancelled=true;row.finished=true;row.state='已停止';active.get(row.id)?.job.stop();save();update();runNext();break;}
@@ -249,4 +271,5 @@ app.whenReady().then(()=>{
  win.loadFile(path.join(__dirname,'index.html'));win.on('closed',()=>{win=null;app.quit();});runNext();
 });
 app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.focus();}});
+app.on('will-quit',()=>browserSync.forget());
 app.on('before-quit',event=>{if(workers.size&&!closing){event.preventDefault();closing=true;paused=true;for(const item of workers)fs.writeFileSync(item.cancel,'stop');Promise.allSettled([...workers].map(w=>new Promise(r=>w.child.once('close',r)))).then(()=>app.quit());setTimeout(()=>{for(const w of workers){spawn('taskkill.exe',['/PID',String(w.child.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'});}app.exit();},20000).unref();}});
