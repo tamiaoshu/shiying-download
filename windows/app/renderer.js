@@ -2,6 +2,7 @@
 const $=id=>document.getElementById(id),api=window.shiying;
 let state={rows:[],history:[],preferences:{}},addMode='links';
 let seriesPreview=null,lookupRevision=0,lookupTimer;
+let openedSeries=null,queueScroll=0,searchOpen=false;
 let titleSearchRevision=0;
 const icon=name=>{const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),use=document.createElementNS('http://www.w3.org/2000/svg','use');use.setAttribute('href','#icon-'+name);svg.append(use);return svg;};
 function button(symbol,label,action){const b=document.createElement('button');b.className='icon';b.title=label;b.setAttribute('aria-label',label);b.append(icon(symbol));b.onclick=action;return b;}
@@ -10,9 +11,10 @@ function bytes(value){if(!value)return '0 B';const units=['B','KB','MB','GB'];co
 function filename(path){return (path||'').split(/[\\/]/).pop();}
 function detail(file){return [file.width&&file.height?file.width+' × '+file.height:'',file.duration?Math.floor(file.duration/60)+':'+String(Math.floor(file.duration%60)).padStart(2,'0'):'',bytes(file.bytes),file.audio===false?'无音轨':''].filter(Boolean).join(' · ');}
 function source(row){if(row.url?.startsWith('hongguo://')){const url=new URL(row.url);return '红果剧集 '+url.pathname.slice(1)+' · '+(url.searchParams.get('episode')?'第 '+url.searchParams.get('episode')+' 集':'全部剧集');}return row.url||row.date?.slice(0,10)||'';}
-function item(row,isHistory=false){
+function item(row,isHistory=false,episodeView=false){
  const node=$('task-template').content.firstElementChild.cloneNode(true),file=isHistory?row:row.files?.[0];
- node.querySelector('strong').textContent=file?filename(file.path):row.platform+'视频';node.querySelector('.platform').textContent=row.platform;
+ const episode=episodeView?shortDramaEpisode(row):null;
+ node.querySelector('strong').textContent=episode?'第 '+episode.number+' 集':file?filename(file.path):row.platform+'视频';node.querySelector('.platform').textContent=row.platform;
  node.querySelector('.source').textContent=source(row);node.querySelector('.detail').textContent=isHistory||file&&!row.failed?detail(file)+(row.files?.length>1?' · '+row.files.length+' 个文件':''):row.state;
  if(row.active&&row.bytes)node.querySelector('.detail').textContent='正在下载 · '+bytes(row.bytes)+(row.speed?' · '+bytes(row.speed)+'/秒':'');
  node.querySelector('.detail').classList.toggle('failed',!!row.failed);
@@ -26,9 +28,56 @@ function item(row,isHistory=false){
  }
  return node;
 }
+function seriesItem(entry){
+ const row=document.createElement('div');
+ row.setAttribute('role','listitem');
+ const open=document.createElement('button');
+ open.className='series-item';
+ const folder=icon('folder'),chevron=icon('next');
+ folder.classList.add('series-icon');
+ folder.setAttribute('aria-hidden','true');
+ chevron.setAttribute('aria-hidden','true');
+ const label=document.createElement('span'),title=document.createElement('strong'),status=document.createElement('small');
+ title.textContent=entry.title;
+ status.textContent=entry.episodes.length+' 集 · '+seriesStatus(entry.episodes);
+ label.append(title,status);
+ open.append(folder,label,chevron);
+ open.onclick=()=>{
+  queueScroll=$('dropzone').scrollTop;
+  openedSeries={key:entry.key,title:entry.title};
+  render(state);
+  $('dropzone').scrollTop=0;
+  $('series-back').focus();
+ };
+ row.append(open);
+ return row;
+}
+function renderRows(){
+ const query=$('search').value.trim().toLowerCase();
+ $('searchbar').hidden=!searchOpen||!!openedSeries;
+ $('series-header').hidden=!openedSeries;
+ $('find').disabled=!!openedSeries;
+ let shown;
+ if(openedSeries){
+  const episodes=orderedEpisodes(state.rows,openedSeries.key);
+  $('opened-series-title').textContent=openedSeries.title;
+  $('opened-series-count').textContent=episodes.length+' 集';
+  $('retry-series-failed').hidden=!episodes.some(row=>row.failed&&!row.active);
+  shown=episodes.map(row=>item(row,false,true));
+ }else{
+  const matches=row=>[row.url,row.platform,row.seriesTitle,...(row.files||[]).map(file=>filename(file.path))]
+   .some(text=>text?.toLowerCase().includes(query));
+  shown=groupDownloadRows(state.rows).filter(entry=>!query||(entry.row?matches(entry.row):
+   entry.title.toLowerCase().includes(query)||entry.episodes.some(matches)))
+   .map(entry=>entry.row?item(entry.row):seriesItem(entry));
+ }
+ $('empty').hidden=!!openedSeries||state.rows.length>0;
+ $('no-match').hidden=shown.length>0||!openedSeries&&!state.rows.length;
+ $('no-match').textContent=openedSeries?'没有分集任务':'没有找到匹配的下载任务';
+ $('rows').replaceChildren(...shown);
+}
 function render(next){
- state=next;const query=$('search').value.toLowerCase(),shown=state.rows.filter(r=>(r.url+' '+r.platform+' '+(r.files||[]).map(f=>filename(f.path)).join(' ')).toLowerCase().includes(query));
- $('empty').hidden=state.rows.length>0;$('no-match').hidden=!state.rows.length||shown.length>0;$('rows').replaceChildren(...shown.map(r=>item(r)));
+ state=next;renderRows();
  const pending=state.rows.filter(r=>!r.finished).length,completed=state.rows.filter(r=>r.finished&&!r.failed&&!r.cancelled).length,failed=state.rows.filter(r=>r.failed).length,current=state.rows.filter(r=>r.active);
  const downloading=current.length>1?'TikTok 短剧 · '+current.length+' 集下载中':current[0]?.platform+'下载中';
  $('status').textContent=state.notice||(state.resolving?'正在添加链接…':current.length?downloading+(state.paused?' · 完成后暂停队列':''):state.paused&&pending?'队列已暂停 · '+pending+' 项等待':!state.rows.length?'没有下载':completed+' 项完成'+(failed?' · '+failed+' 项未完成':''));
@@ -49,7 +98,16 @@ function focusAddField(){
  $({links:'link-text',hongguo:'series',tiktok:'tiktok-link'}[addMode]).focus();
 }
 $('add').onclick=showAdd;api.onAdd(showAdd);$('paste').onclick=()=>call('paste');$('pause').onclick=()=>call('pause');$('folder').onclick=()=>call('folder');$('clear').onclick=()=>call('clear');
-$('find').onclick=()=>{$('searchbar').hidden=!$('searchbar').hidden;if(!$('searchbar').hidden)$('search').focus();};$('search').oninput=()=>render(state);$('close-search').onclick=()=>{$('search').value='';$('searchbar').hidden=true;render(state);};
+$('find').onclick=()=>{searchOpen=!searchOpen;if(!searchOpen)$('search').value='';renderRows();if(searchOpen)$('search').focus();};
+$('search').oninput=renderRows;
+$('close-search').onclick=()=>{searchOpen=false;$('search').value='';renderRows();$('find').focus();};
+$('series-back').onclick=()=>{
+ openedSeries=null;
+ renderRows();
+ $('dropzone').scrollTop=queueScroll;
+ $('dropzone').focus();
+};
+$('retry-series-failed').onclick=()=>{if(openedSeries)call('retrySeriesFailed',openedSeries.key);};
 $('history').onclick=()=>{renderHistory();$('history-dialog').showModal();};$('history-search').oninput=renderHistory;$('settings').onclick=()=>$('settings-dialog').showModal();
 for(const b of document.querySelectorAll('[data-close]'))b.onclick=()=>$(b.dataset.close).close();
 $('choose-folder').onclick=()=>call('chooseFolder');$('use-browser').onchange=()=>call('useBrowser',$('use-browser').checked);$('import-cookie').onclick=()=>call('importCookie');$('clear-cookie').onclick=()=>call('clearCookie');

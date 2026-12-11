@@ -5,6 +5,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {randomUUID}=require('node:crypto');
 const {pathToFileURL}=require('node:url');
+const {shortDramaEpisode}=require('./series.js');
 app.setName('拾影下载');
 if(!app.requestSingleInstanceLock())app.quit();
 const support=process.env.SHIYING_DATA||path.join(app.getPath('appData'),'拾影下载');
@@ -85,13 +86,7 @@ function tiktokSeriesID(row){
  if(row.platform!=='TikTok短剧')return null;
  return /^https:\/\/www\.tiktok\.com\/shortdrama\/episode\/(\d+)\/[1-9]\d*\/?$/.exec(row.url)?.[1]??null;
 }
-function shortDramaSeriesKey(row){
- const native=tiktokSeriesID(row);
- if(native)return `TikTok-${native}`;
- if(row.platform!=='DramaGo 短剧')return null;
- const publicID=/^https:\/\/dramago\.watch\/drama\/(\d+)\/ep-[1-9]\d*$/.exec(row.url)?.[1];
- return publicID?`DramaGo-${publicID}`:null;
-}
+function shortDramaSeriesKey(row){return shortDramaEpisode(row)?.key??null;}
 function seriesOutputTitle(seriesID){
  if(!seriesID)return undefined;
  const episodes=rows.filter(row=>shortDramaSeriesKey(row)===seriesID);
@@ -115,7 +110,11 @@ async function startDownload(row,seriesID,seriesTitle){
   if(row.finished&&(event.event!=='result'||event.result?.status!=='success'))return;
   if(event.event==='stage')row.state=event.message;
   if(event.event==='progress'){row.bytes=event.downloaded;row.speed=event.speed;row.state='正在下载';}
-  if(event.event==='result'){row.files=event.result.files||[];row.cancelled=event.result.status==='cancelled';row.failed=event.result.status!=='success'&&!row.cancelled;row.finished=true;row.state=row.cancelled?'已停止':row.failed?(event.result.error||'下载未完成，可重试'):'下载完成';save();}
+  if(event.event==='result'){
+   row.files=event.result.files||[];row.cancelled=event.result.status==='cancelled';row.failed=event.result.status!=='success'&&!row.cancelled;row.finished=true;row.state=row.cancelled?'已停止':row.failed?(event.result.error||'下载未完成，可重试'):'下载完成';
+   if(row.failed&&event.result.error_code==='rate_limited'){paused=true;notice='片源限流，队列已暂停。';}
+   save();
+  }
   if(event.event==='error'||event.event==='cancelled'){row.finished=true;row.failed=event.event==='error';row.cancelled=event.event==='cancelled';row.state=event.message;}
   update();
  });
@@ -126,6 +125,9 @@ async function startDownload(row,seriesID,seriesTitle){
  row.active=false;save();update();runNext();
 }
 function checkedRow(id){return rows.find(r=>r.id===id);}
+function resetForRetry(row){
+ Object.assign(row,{finished:false,failed:false,cancelled:false,state:'等待下载',files:[],bytes:0,speed:0});
+}
 function knownFile(file){return history().concat(rows.flatMap(r=>r.files||[])).find(f=>f.path===file);}
 async function action(type,value){
  switch(type){
@@ -139,7 +141,17 @@ async function action(type,value){
  case 'paste':await enqueue(clipboard.readText());break;
  case 'pause':paused=!paused;update();runNext();break;
  case 'stop':{const row=checkedRow(value);if(!row||row.finished)return;row.cancelled=true;row.finished=true;row.state='已停止';active.get(row.id)?.job.stop();save();update();runNext();break;}
- case 'retry':{const row=checkedRow(value);if(row&&!row.active){Object.assign(row,{finished:false,failed:false,cancelled:false,state:'等待下载',files:[],bytes:0});save();update();runNext();}break;}
+ case 'retry':{const row=checkedRow(value);if(row&&!row.active){resetForRetry(row);save();update();runNext();}break;}
+ case 'retrySeriesFailed':{
+  if(typeof value!=='string')break;
+  const queued=new Set(rows.filter(row=>!row.finished||row.active).map(row=>row.url));
+  for(const row of rows){
+   if(row.failed&&!row.active&&shortDramaSeriesKey(row)===value&&!queued.has(row.url)){
+    resetForRetry(row);queued.add(row.url);
+   }
+  }
+  save();update();runNext();break;
+ }
  case 'remove':active.get(value)?.job.stop();rows=rows.filter(r=>r.id!==value);save();update();runNext();break;
  case 'clear':rows=rows.filter(r=>!r.finished||r.active);save();update();break;
  case 'folder':fs.mkdirSync(preferences.outputDirectory,{recursive:true});await shell.openPath(preferences.outputDirectory);break;

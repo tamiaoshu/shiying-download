@@ -7,3 +7,14 @@
 #tiktok-matches button{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left}
 #tiktok-matches small{color:var(--muted);white-space:nowrap}
 #tiktok-open-search{margin-bottom:10px}
+.series-item{width:calc(100% - 38px);margin:0 18px 0 20px;min-height:62px;display:flex;align-items:center;gap:16px;padding:10px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;text-align:left}
+.series-item:hover{background:var(--panel)}
+.series-item:focus-visible{outline-offset:-2px}
+.series-item .series-icon{width:46px;height:38px;padding:7px;border-radius:6px;background:var(--preview);color:var(--accent)}
+.series-item>span{min-width:0;flex:1}
+.series-item strong,.series-item small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.series-item small{margin-top:5px;color:var(--muted);font-size:11px}
+.series-item>svg:last-child{width:15px;height:15px;color:var(--muted)}
+#series-header{display:flex;align-items:center;gap:12px;flex:none;min-height:51px;padding:9px 20px;border-bottom:1px solid var(--line)}
+#series-header strong{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#series-header button,#opened-series-count{flex:none}
