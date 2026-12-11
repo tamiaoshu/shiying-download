@@ -116,6 +116,8 @@ $('retry-series-failed').onclick=()=>{if(openedSeries)call('retrySeriesFailed',o
 $('history').onclick=()=>{renderHistory();$('history-dialog').showModal();};$('history-search').oninput=renderHistory;$('settings').onclick=()=>$('settings-dialog').showModal();
 for(const b of document.querySelectorAll('[data-close]'))b.onclick=()=>$(b.dataset.close).close();
 $('choose-folder').onclick=()=>call('chooseFolder');$('use-browser').onchange=()=>call('useBrowser',$('use-browser').checked);$('import-cookie').onclick=()=>call('importCookie');$('clear-cookie').onclick=()=>call('clearCookie');
+$('login-douyin').onclick=()=>call('openSiteLogin','douyin.com');
+$('login-tiktok').onclick=()=>call('openSiteLogin','tiktok.com');
 function updateAddButton(){
  const button=$('submit');
  button.disabled=(addMode==='tiktok'&&!seriesPreview)||(addMode==='collection'&&!collectionPreview);

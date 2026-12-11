@@ -17,6 +17,7 @@ from Universal import links_from_text, download_one as download_website
 from Channels import download_one as download_channels
 from TikTok import download_one as download_tiktok
 from DramaGo import PLATFORM as DRAMAGO, download_one as download_dramago, lookup_series as lookup_dramago, parse_page as dramago_page
+from Runtime import WINDOWS, set_site_session
 from Storage import saved_output, publish, save_history
 
 
@@ -33,6 +34,8 @@ signal.signal(signal.SIGTERM, cancel)
 
 def main():
     request = json.loads(sys.stdin.readline())
+    if WINDOWS:
+        set_site_session(request.get('site_session'))
     if request.get('mode') == 'video_collection':
         from Collections import BrowserVideoRequired, lookup_collection
         try:

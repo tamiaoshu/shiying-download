@@ -2,7 +2,7 @@
 import json, os, shutil, sqlite3, subprocess, tempfile, time
 from pathlib import Path
 from contextlib import contextmanager
-from Runtime import TOOLS, site_cookie, process_options
+from Runtime import TOOLS, has_app_site_session, site_cookie, process_options
 from MacCore import links_from_text
 from Universal import verify_video
 
@@ -57,9 +57,9 @@ def prepare_runtime(root, output, platform='抖音'):
     settings = json.loads(config.read_text(encoding='utf-8-sig'))
     settings.update(root=str(output), folder_name='media', run_command='', storage_format='',
                     max_retry=2, download=True, folder_mode=False)
-    if os.environ.get('SHIYING_USE_BROWSER') == '1' or os.environ.get('SHIYING_COOKIE_FILE'):
+    domain = 'douyin.com' if platform == '抖音' else 'tiktok.com'
+    if has_app_site_session(domain) or os.environ.get('SHIYING_USE_BROWSER') == '1' or os.environ.get('SHIYING_COOKIE_FILE'):
         try:
-            domain = 'douyin.com' if platform == '抖音' else 'tiktok.com'
             key = 'cookie' if platform == '抖音' else 'cookie_tiktok'
             settings[key] = '; '.join(c.name + '=' + c.value for c in site_cookie(domain))
         except Exception:

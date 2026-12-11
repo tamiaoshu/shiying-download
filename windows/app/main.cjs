@@ -7,6 +7,7 @@ const {randomUUID}=require('node:crypto');
 const {pathToFileURL}=require('node:url');
 const {shortDramaEpisode,groupedWork}=require('./series.js');
 const {playlistFromVideo}=require('./collection-page.cjs');
+const {siteForRequest,openSiteLogin,readSiteCookies}=require('./site-session.cjs');
 app.setName('拾影下载');
 if(!app.requestSingleInstanceLock())app.quit();
 const support=process.env.SHIYING_DATA||path.join(app.getPath('appData'),'拾影下载');
@@ -44,7 +45,12 @@ function worker(request,onEvent){
  const child=spawn(path.join(runtime,'python','python.exe'),['-u',path.join(runtime,'backend','WindowsRunner.py')],{env,windowsHide:true,stdio:['pipe','pipe','ignore']});
  const item={child,cancel,cancelled:false};workers.add(item);
  let pending='';child.stdout.setEncoding('utf8');child.stdout.on('data',data=>{pending+=data;let end;while((end=pending.indexOf('\n'))>=0){const line=pending.slice(0,end);pending=pending.slice(end+1);try{onEvent(JSON.parse(line));}catch{}}});
- child.stdin.on('error',()=>{});child.stdin.end(JSON.stringify({...request,use_browser:(preferences.useBrowser||!!preferences.cookieFile)?'true':'false'})+'\n');
+ child.stdin.on('error',()=>{});
+ const domain=siteForRequest(request),useBrowser=preferences.useBrowser||!!preferences.cookieFile;
+ void readSiteCookies(domain).catch(()=>[]).then(cookies=>{
+  child.stdin.end(JSON.stringify({...request,site_session:cookies.length?{domain,cookies}:undefined,
+   use_browser:(useBrowser||cookies.length>0)?'true':'false'})+'\n');
+ });
  const done=new Promise(resolve=>{let settled=false;function finish(code){if(settled)return;settled=true;workers.delete(item);try{fs.unlinkSync(cancel);}catch{}resolve(code);}
  child.on('error',()=>finish(1));child.on('close',code=>finish(code));});
  return {...item,done,stop(){item.cancelled=true;fs.writeFileSync(cancel,'stop',{mode:0o600});}};
@@ -167,6 +173,13 @@ async function startDownload(row,seriesID,seriesTitle){
   if(event.event==='result'){
    row.files=event.result.files||[];row.cancelled=event.result.status==='cancelled';row.failed=event.result.status!=='success'&&!row.cancelled;row.finished=true;row.state=row.cancelled?'已停止':row.failed?(event.result.error||'下载未完成，可重试'):'下载完成';
    if(row.failed&&event.result.error_code==='rate_limited'){paused=true;notice='片源限流，队列已暂停。';}
+   if(row.failed&&event.result.error_code==='session_required'&&seriesID){
+    for(const pending of rows){
+     if(!pending.active&&!pending.finished&&shortDramaSeriesKey(pending)===seriesID){
+      Object.assign(pending,{finished:true,failed:true,state:'等待 TikTok 登录，请登录后重试本剧。'});
+     }
+    }
+   }
    save();
   }
   if(event.event==='error'||event.event==='cancelled'){row.finished=true;row.failed=event.event==='error';row.cancelled=event.event==='cancelled';row.state=event.message;}
@@ -193,6 +206,10 @@ async function action(type,value){
  case 'addCollection':enqueueCollection(value);break;
  case 'openTikTokSearch':if(typeof value==='string'&&value.trim()&&value.length<=160){
   const url=new URL('https://www.tiktok.com/search');url.searchParams.set('q',value);await shell.openExternal(url.href);
+ }break;
+ case 'openSiteLogin':if(typeof value==='string'){
+  const failedEpisode=value==='tiktok.com'?rows.find(row=>row.failed&&row.platform==='TikTok短剧'):null;
+  openSiteLogin(value,win,failedEpisode?.url);
  }break;
  case 'paste':await enqueue(clipboard.readText());break;
  case 'pause':paused=!paused;update();runNext();break;

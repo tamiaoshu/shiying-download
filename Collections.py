@@ -154,11 +154,15 @@ def lookup_douyin(path, engine):
             except RuntimeError as error:
                 raise ValueError(str(error)) from None
         log = completed.stdout.decode('utf-8', 'replace')
-        if '获取合集 ID 失败' in log and '更新 Cookie' not in log:
+        if not completed.returncode and re.search(r'程序共处理\s*1\s*个合集，成功\s*1\s*个', log):
+            return douyin_catalog(output, expected[1] if expected else None, seed[2] if seed else None)
+        if '更新 Cookie' in log or '抖音 Cookie 未登录' in log:
+            guidance = ('请在下载设置打开「登录抖音」，登录后重试。' if WINDOWS else
+                        '请在下载设置更新抖音登录后重试。')
+            raise ValueError('抖音没有返回可读取的合集数据。' + guidance)
+        if '获取合集 ID 失败' in log or '获取作品 ID 或合集 ID 失败' in log:
             raise ValueError('抖音没有提供这条作品所属的合集，请试试直接粘贴合集页链接。')
-        if completed.returncode or not re.search(r'程序共处理\s*1\s*个合集，成功\s*1\s*个', log):
-            raise ValueError('抖音没有返回完整合集。请确认合集页可以打开，必要时在下载设置更新抖音登录。')
-        return douyin_catalog(output, expected[1] if expected else None, seed[2] if seed else None)
+        raise ValueError('抖音没有返回完整合集。请确认合集页可以打开后重试。')
 
 
 def tiktok_video_playlist(opener, url, seed):

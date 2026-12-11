@@ -42,7 +42,9 @@ def crawler_error(message):
     if re.search(r'\b(?:http(?: status)?|status|code)[: =]+429\b', message):
         return '限流', 'TikTok 或代理线路返回了限流，请稍后重试。'
     if any(word in message for word in ('cookie', 'mstoken', 'login', 'empty signed response')):
-        return '会话', 'TikTok 需要有效网页会话。请在 Chrome 打开该单集并确认能够播放，再重试。'
+        guidance = ('请在下载设置打开「登录 TikTok」，确认该集能完整播放，再重试。' if WINDOWS else
+                    '请在 Chrome 打开该单集并确认能够播放，再重试。')
+        return '会话', 'TikTok 需要有效网页会话。' + guidance
     if any(word in message for word in ('no episode', 'no downloadable', 'status 102', 'private', 'not found')):
         return '访问', 'TikTok 没有返回可下载的单集，请确认该集可播放且当前账号有访问权限。'
     if (any(word in message for word in ('unexpected eof', ': eof', 'connection reset', 'connection refused', 'tls handshake timeout'))
@@ -107,7 +109,7 @@ def download_one(platform, url, output, callback, *, engine, use_browser=True):
             root = Path(temp)
             args = [str(CRAWLER), '-output', str(target)]
             if use_browser:
-                callback('stage', message='正在读取 Chrome 的 TikTok 会话…')
+                callback('stage', message='正在读取 TikTok 网页会话…')
                 try:
                     cookie = cookie_header()
                 except Exception:
@@ -130,6 +132,8 @@ def download_one(platform, url, output, callback, *, engine, use_browser=True):
                 result['error'] = failure[1]
                 if failure[0] == '限流':
                     result['error_code'] = 'rate_limited'
+                elif WINDOWS and failure[0] == '会话':
+                    result['error_code'] = 'session_required'
                 return result
             callback('stage', message='正在检查 TikTok 视频…')
             result.update(status='success', files=[verify_video(target)])
