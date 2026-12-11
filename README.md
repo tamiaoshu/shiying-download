@@ -16,10 +16,12 @@
 
 TikTok 和 DramaGo 的同剧分集在主列表合并显示。点击剧名进入分集列表，可按集号查看和处理下载任务。
 
+macOS 的「作品合集」支持粘贴抖音和 TikTok 的合集页，也可从一条作品链接识别它所属的公开合集。确认作品数后下载，合集在主列表独立显示。运行 `./build.sh --preview` 可单独构建预览版，预览版使用自己的队列和下载目录。
+
 ## 测试
 
 ```sh
 python3 -m unittest discover
-swiftc -parse-as-library Models.swift tests/DownloadListTests.swift -o /tmp/shiying-download-list-tests
+swiftc -parse-as-library Models.swift CollectionPage.swift tests/DownloadListTests.swift -o /tmp/shiying-download-list-tests
 /tmp/shiying-download-list-tests
 ```

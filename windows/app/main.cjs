@@ -5,7 +5,8 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {randomUUID}=require('node:crypto');
 const {pathToFileURL}=require('node:url');
-const {shortDramaEpisode}=require('./series.js');
+const {shortDramaEpisode,groupedWork}=require('./series.js');
+const {playlistFromVideo}=require('./collection-page.cjs');
 app.setName('拾影下载');
 if(!app.requestSingleInstanceLock())app.quit();
 const support=process.env.SHIYING_DATA||path.join(app.getPath('appData'),'拾影下载');
@@ -19,6 +20,7 @@ let paused=false,win,resolving=0,notice='',closing=false;
 const tiktokParallelLimit=3;
 const active=new Map();
 const workers=new Set();
+const collectionPreviews=new Map();
 function atomic(file,value){const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(value,null,2),{mode:0o600});fs.renameSync(tmp,file);}
 function save(){atomic(configFile,preferences);atomic(queueFile,rows);}
 function history(){
@@ -82,6 +84,57 @@ async function queryTikTokSeries(mode,text){
  await job.done;
  return result;
 }
+async function requestCollection(text,browserPlaylist){
+ let response={error:'合集识别未完成，请重试或粘贴合集页链接。'};
+ const job=worker({mode:'video_collection',text,browser_playlist:browserPlaylist},event=>{
+  if(event.event==='video_collection')response=event;
+  if(event.event==='error')response={error:event.message};
+ });
+ await job.done;
+ return response;
+}
+async function previewCollection(text){
+ if(typeof text!=='string'||!text.trim()||text.length>100000)return {error:'请粘贴一条作品链接或合集页链接。'};
+ let response=await requestCollection(text);
+ if(response.browser_video&&!closing){
+  const playlist=await playlistFromVideo(response.browser_video);
+  if(playlist==='')return {error:'这条 TikTok 作品没有公开的创作者合集。'};
+  if(!playlist||closing)return {error:'TikTok 没有返回合集信息，可直接粘贴合集页链接。'};
+  response=await requestCollection(response.browser_video,playlist);
+ }
+ if(!response.collection?.links?.length)return {error:response.error||'合集识别未完成，请重试。'};
+ const {title,links}=response.collection;
+ const token=randomUUID();
+ if(collectionPreviews.size>=8)collectionPreviews.delete(collectionPreviews.keys().next().value);
+ collectionPreviews.set(token,response.collection);
+ return {collection:{token,title,count:links.length}};
+}
+function enqueueCollection(token){
+ const collection=collectionPreviews.get(token);
+ if(closing)return;
+ if(!collection){notice='合集预览已失效，请重新识别。';update();return;}
+ collectionPreviews.delete(token);
+ const destination=path.resolve(preferences.outputDirectory);
+ const seen=new Set();
+ for(const [index,url] of collection.links.entries()){
+  if(seen.has(url))continue;
+  seen.add(url);
+  const row=rows.findLast(item=>item.collectionKey===collection.key&&item.url===url);
+  const metadata={collectionKey:collection.key,collectionPosition:index+1,seriesTitle:collection.title};
+  if(row){
+   Object.assign(row,metadata);
+   if(!row.finished||row.active)continue;
+   if(!row.failed&&!row.cancelled&&row.files?.length&&row.files.every(file=>{
+    const relative=path.relative(destination,path.resolve(file.path));
+    return relative&&!path.isAbsolute(relative)&&relative.split(path.sep)[0]!=='..'&&fs.existsSync(file.path);
+   }))continue;
+   resetForRetry(row);
+  }else{
+   rows.push({id:randomUUID(),platform:collection.platform,url,...metadata,active:false,finished:false,failed:false,cancelled:false,files:[],state:'等待下载'});
+  }
+ }
+ notice='';save();update();runNext();
+}
 function tiktokSeriesID(row){
  if(row.platform!=='TikTok短剧')return null;
  return /^https:\/\/www\.tiktok\.com\/shortdrama\/episode\/(\d+)\/[1-9]\d*\/?$/.exec(row.url)?.[1]??null;
@@ -99,13 +152,14 @@ function runNext(){
   if(!row)return;
   const seriesID=shortDramaSeriesKey(row), current=active.values().next().value;
   if(current&&(!seriesID||current.seriesID!==seriesID||current.seriesTitle===undefined))return;
-  const seriesTitle=current?current.seriesTitle:seriesOutputTitle(seriesID);
+  const seriesTitle=row.collectionKey?row.seriesTitle:current?current.seriesTitle:seriesOutputTitle(seriesID);
   startDownload(row,seriesID,seriesTitle);
  }
 }
 async function startDownload(row,seriesID,seriesTitle){
  row.active=true;row.state='正在获取视频信息…';notice='';
- const job=worker({mode:'download',text:row.url,output:preferences.outputDirectory,series_title:seriesTitle},event=>{
+ const job=worker({mode:'download',text:row.url,output:preferences.outputDirectory,
+  series_title:seriesTitle,collection_key:row.collectionKey},event=>{
   if(closing)return;
   if(row.finished&&(event.event!=='result'||event.result?.status!=='success'))return;
   if(event.event==='stage')row.state=event.message;
@@ -135,6 +189,8 @@ async function action(type,value){
  case 'addTikTokSeries':if(typeof value?.title==='string')await enqueue(value.text,value.title.slice(0,256));break;
  case 'tiktokSeries':return queryTikTokSeries('tiktok_series',value);
  case 'tiktokTitleSearch':return queryTikTokSeries('tiktok_series_search',value);
+ case 'previewCollection':return previewCollection(value);
+ case 'addCollection':enqueueCollection(value);break;
  case 'openTikTokSearch':if(typeof value==='string'&&value.trim()&&value.length<=160){
   const url=new URL('https://www.tiktok.com/search');url.searchParams.set('q',value);await shell.openExternal(url.href);
  }break;
@@ -144,9 +200,9 @@ async function action(type,value){
  case 'retry':{const row=checkedRow(value);if(row&&!row.active){resetForRetry(row);save();update();runNext();}break;}
  case 'retrySeriesFailed':{
   if(typeof value!=='string')break;
-  const queued=new Set(rows.filter(row=>!row.finished||row.active).map(row=>row.url));
+  const queued=new Set(rows.filter(row=>(!row.finished||row.active)&&groupedWork(row)?.key===value).map(row=>row.url));
   for(const row of rows){
-   if(row.failed&&!row.active&&shortDramaSeriesKey(row)===value&&!queued.has(row.url)){
+   if(row.failed&&!row.active&&groupedWork(row)?.key===value&&!queued.has(row.url)){
     resetForRetry(row);queued.add(row.url);
    }
   }

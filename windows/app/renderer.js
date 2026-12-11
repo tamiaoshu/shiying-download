@@ -2,6 +2,7 @@
 const $=id=>document.getElementById(id),api=window.shiying;
 let state={rows:[],history:[],preferences:{}},addMode='links';
 let seriesPreview=null,lookupRevision=0,lookupTimer;
+let collectionPreview=null,collectionRevision=0,collectionTimer;
 let openedSeries=null,queueScroll=0,searchOpen=false;
 let titleSearchRevision=0;
 const icon=name=>{const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),use=document.createElementNS('http://www.w3.org/2000/svg','use');use.setAttribute('href','#icon-'+name);svg.append(use);return svg;};
@@ -13,8 +14,11 @@ function detail(file){return [file.width&&file.height?file.width+' × '+file.hei
 function source(row){if(row.url?.startsWith('hongguo://')){const url=new URL(row.url);return '红果剧集 '+url.pathname.slice(1)+' · '+(url.searchParams.get('episode')?'第 '+url.searchParams.get('episode')+' 集':'全部剧集');}return row.url||row.date?.slice(0,10)||'';}
 function item(row,isHistory=false,episodeView=false){
  const node=$('task-template').content.firstElementChild.cloneNode(true),file=isHistory?row:row.files?.[0];
- const episode=episodeView?shortDramaEpisode(row):null;
- node.querySelector('strong').textContent=episode?'第 '+episode.number+' 集':file?filename(file.path):row.platform+'视频';node.querySelector('.platform').textContent=row.platform;
+ const episode=episodeView?groupedWork(row):null;
+ const title=episode&&row.collectionKey
+  ? (file?filename(file.path):'作品 '+episode.number)
+  : (episode?'第 '+episode.number+' 集':file?filename(file.path):row.platform+'视频');
+ node.querySelector('strong').textContent=title;node.querySelector('.platform').textContent=row.platform;
  node.querySelector('.source').textContent=source(row);node.querySelector('.detail').textContent=isHistory||file&&!row.failed?detail(file)+(row.files?.length>1?' · '+row.files.length+' 个文件':''):row.state;
  if(row.active&&row.bytes)node.querySelector('.detail').textContent='正在下载 · '+bytes(row.bytes)+(row.speed?' · '+bytes(row.speed)+'/秒':'');
  node.querySelector('.detail').classList.toggle('failed',!!row.failed);
@@ -39,7 +43,7 @@ function seriesItem(entry){
  chevron.setAttribute('aria-hidden','true');
  const label=document.createElement('span'),title=document.createElement('strong'),status=document.createElement('small');
  title.textContent=entry.title;
- status.textContent=entry.episodes.length+' 集 · '+seriesStatus(entry.episodes);
+ status.textContent=entry.episodes.length+' '+seriesUnit(entry.episodes)+' · '+seriesStatus(entry.episodes);
  label.append(title,status);
  open.append(folder,label,chevron);
  open.onclick=()=>{
@@ -61,7 +65,8 @@ function renderRows(){
  if(openedSeries){
   const episodes=orderedEpisodes(state.rows,openedSeries.key);
   $('opened-series-title').textContent=openedSeries.title;
-  $('opened-series-count').textContent=episodes.length+' 集';
+  $('opened-series-count').textContent=episodes.length+' '+seriesUnit(episodes);
+  $('retry-series-failed').textContent=episodes[0]?.collectionKey?'重试失败作品':'重试失败分集';
   $('retry-series-failed').hidden=!episodes.some(row=>row.failed&&!row.active);
   shown=episodes.map(row=>item(row,false,true));
  }else{
@@ -73,7 +78,7 @@ function renderRows(){
  }
  $('empty').hidden=!!openedSeries||state.rows.length>0;
  $('no-match').hidden=shown.length>0||!openedSeries&&!state.rows.length;
- $('no-match').textContent=openedSeries?'没有分集任务':'没有找到匹配的下载任务';
+ $('no-match').textContent=openedSeries?'没有下载任务':'没有找到匹配的下载任务';
  $('rows').replaceChildren(...shown);
 }
 function render(next){
@@ -95,7 +100,7 @@ function showAdd(){
  focusAddField();
 }
 function focusAddField(){
- $({links:'link-text',hongguo:'series',tiktok:'tiktok-link'}[addMode]).focus();
+ $({links:'link-text',hongguo:'series',tiktok:'tiktok-link',collection:'collection-link'}[addMode]).focus();
 }
 $('add').onclick=showAdd;api.onAdd(showAdd);$('paste').onclick=()=>call('paste');$('pause').onclick=()=>call('pause');$('folder').onclick=()=>call('folder');$('clear').onclick=()=>call('clear');
 $('find').onclick=()=>{searchOpen=!searchOpen;if(!searchOpen)$('search').value='';renderRows();if(searchOpen)$('search').focus();};
@@ -113,9 +118,14 @@ for(const b of document.querySelectorAll('[data-close]'))b.onclick=()=>$(b.datas
 $('choose-folder').onclick=()=>call('chooseFolder');$('use-browser').onchange=()=>call('useBrowser',$('use-browser').checked);$('import-cookie').onclick=()=>call('importCookie');$('clear-cookie').onclick=()=>call('clearCookie');
 function updateAddButton(){
  const button=$('submit');
- button.disabled=addMode==='tiktok'&&!seriesPreview;
+ button.disabled=(addMode==='tiktok'&&!seriesPreview)||(addMode==='collection'&&!collectionPreview);
+ const verb=state.paused?'加入 ':'下载 ';
+ if(addMode==='collection'){
+  button.textContent=collectionPreview?verb+collectionPreview.count+' 个作品':'下载合集';
+  return;
+ }
  button.textContent=addMode==='tiktok'
-  ? (seriesPreview?(state.paused?'加入 ':'下载 ')+seriesPreview.links.length+' 集':'下载分集')
+  ? (seriesPreview?verb+seriesPreview.links.length+' 集':'下载分集')
   : (state.paused?'加入队列':'添加并下载');
 }
 function reportTikTokLookup(message,error=false){
@@ -193,20 +203,48 @@ function scheduleTikTokLookup(){
   updateAddButton();
  },400);
 }
-for(const mode of ['links','tiktok','hongguo']){
+function reportCollectionLookup(message,error=false){
+ const status=$('collection-status');
+ status.textContent=message;
+ status.classList.toggle('error',error);
+ $('collection-retry').hidden=!error;
+}
+function scheduleCollectionLookup(){
+ clearTimeout(collectionTimer);
+ const revision=++collectionRevision;
+ const text=$('collection-link').value.trim();
+ collectionPreview=null;
+ updateAddButton();
+ if(addMode!=='collection'||!text){reportCollectionLookup('');return;}
+ reportCollectionLookup('正在识别作品合集…');
+ collectionTimer=setTimeout(async()=>{
+  const fallback='合集识别未完成，请重试。';
+  const result=await api.action('previewCollection',text).catch(()=>({error:fallback}));
+  if(revision!==collectionRevision||!$('add-dialog').open)return;
+  collectionPreview=result?.collection||null;
+  if(collectionPreview)reportCollectionLookup(collectionPreview.title+' · '+collectionPreview.count+' 个作品');
+  else reportCollectionLookup(result?.error||fallback,true);
+  updateAddButton();
+ },400);
+}
+const addModes=['links','collection','tiktok','hongguo'];
+for(const mode of addModes){
  $(mode+'-tab').onclick=()=>{
   if(addMode===mode)return;
   addMode=mode;
-  for(const name of ['links','tiktok','hongguo']){
+  for(const name of addModes){
    $(name+'-fields').hidden=name!==mode;
    $(name+'-tab').setAttribute('aria-selected',String(name===mode));
   }
   $('add-error').hidden=true;
   resetTitleSearch();
   scheduleTikTokLookup();
+  scheduleCollectionLookup();
   focusAddField();
  };
 }
+$('collection-link').oninput=scheduleCollectionLookup;
+$('collection-retry').onclick=scheduleCollectionLookup;
 $('tiktok-link').oninput=scheduleTikTokLookup;
 $('tiktok-retry').onclick=scheduleTikTokLookup;
 $('tiktok-title').oninput=resetTitleSearch;
@@ -221,11 +259,20 @@ $('tiktok-open-search').onclick=()=>call('openTikTokSearch',$('tiktok-title').va
 $('add-dialog').onclose=()=>{
  $('tiktok-link').value='';
  $('tiktok-title').value='';
+ $('collection-link').value='';
  resetTitleSearch();
  scheduleTikTokLookup();
+ scheduleCollectionLookup();
 };
 $('all').onchange=()=>$('episode').disabled=$('all').checked;
 $('submit').onclick=()=>{
+ if(addMode==='collection'){
+  if(!collectionPreview)return;
+  const {token}=collectionPreview;
+  $('add-dialog').close();
+  call('addCollection',token);
+  return;
+ }
  let text=$('link-text').value.trim();
  const batch=addMode==='tiktok'?seriesPreview:null;
  if(addMode==='tiktok'){

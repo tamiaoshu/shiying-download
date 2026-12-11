@@ -33,6 +33,8 @@ struct DownloadRow: Codable, Identifiable {
     var received: Int64 = 0
     var files: [MediaFile] = []
     var seriesTitle: String? = nil
+    var collectionKey: String? = nil
+    var collectionPosition: Int? = nil
     var title: String { files.first?.name ?? "\(platform)视频" }
     var tiktokSeriesID: String? {
         guard platform == "TikTok短剧", let source = URL(string: url), source.host == "www.tiktok.com" else { return nil }
@@ -48,9 +50,11 @@ struct DownloadRow: Codable, Identifiable {
         return "DramaGo-\(parts[1])"
     }
     var episodeNumber: Int? {
+        if let collectionPosition { return collectionPosition }
         guard let component = URL(string: url)?.lastPathComponent else { return nil }
         return Int(component.hasPrefix("ep-") ? String(component.dropFirst(3)) : component)
     }
+    var groupKey: String? { collectionKey ?? shortDramaSeriesKey }
 
     func matches(_ query: String) -> Bool {
         query.isEmpty || [title, url, platform, seriesTitle ?? ""].contains { $0.localizedCaseInsensitiveContains(query) }
@@ -66,8 +70,10 @@ struct DownloadSeries {
 
     var title: String {
         episodes.lazy.compactMap(\.seriesTitle).first { !$0.isEmpty }
-            ?? episodes.first?.shortDramaSeriesKey ?? "短剧"
+            ?? episodes.first?.groupKey ?? "剧集"
     }
+
+    var unit: String { episodes.first?.collectionKey == nil ? "集" : "个作品" }
 
     var status: String {
         var completed = 0, failed = 0, active = 0, waiting = 0, stopped = 0
@@ -79,7 +85,7 @@ struct DownloadSeries {
             else { waiting += 1 }
         }
         let counts = [(completed, "已完成"), (active, "下载中"), (waiting, "等待"), (failed, "失败"), (stopped, "已停止")]
-        return counts.filter { $0.0 > 0 }.map { "\($0.0) 集\($0.1)" }.joined(separator: " · ")
+        return counts.filter { $0.0 > 0 }.map { "\($0.0) \(unit)\($0.1)" }.joined(separator: " · ")
     }
 }
 
@@ -99,11 +105,11 @@ enum DownloadListEntry: Identifiable {
     static func grouped(_ rows: [DownloadRow], matching query: String) -> [Self] {
         var groups: [String: [DownloadRow]] = [:]
         for row in rows {
-            if let key = row.shortDramaSeriesKey { groups[key, default: []].append(row) }
+            if let key = row.groupKey { groups[key, default: []].append(row) }
         }
         var emitted = Set<String>()
         return rows.compactMap { row in
-            guard let key = row.shortDramaSeriesKey, let episodes = groups[key], episodes.count > 1 else {
+            guard let key = row.groupKey, let episodes = groups[key], episodes.count > 1 || row.collectionKey != nil else {
                 return row.matches(query) ? .task(row) : nil
             }
             guard emitted.insert(key).inserted else { return nil }
@@ -126,6 +132,18 @@ struct TikTokSeries: Decodable {
     let total: Int
     let links: [String]
     let source: String?
+}
+
+struct VideoCollection: Decodable {
+    let key: String
+    let title: String
+    let platform: String
+    let links: [String]
+}
+
+private struct VideoCollectionLookup: Decodable {
+    let collection: VideoCollection?
+    let browser_video: URL?
 }
 
 struct TikTokTitleMatch: Decodable, Identifiable {
@@ -187,10 +205,13 @@ final class DownloadModel: ObservableObject {
     private var closing = false
     private var resolvers: [UUID: Process] = [:]
     let python = "/Users/mac/.hermes/hermes-agent/venv/bin/python3"
-    let support = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support/拾影下载", isDirectory: true)
+    private let isPreview = Bundle.main.bundleIdentifier?.hasSuffix(".preview") == true
+    let support: URL
 
     init() {
-        let fallback = NSHomeDirectory() + "/Downloads/拾影下载"
+        let name = isPreview ? "拾影下载预览版" : "拾影下载"
+        support = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support/\(name)", isDirectory: true)
+        let fallback = NSHomeDirectory() + "/Downloads/\(name)"
         if let data = try? Data(contentsOf: support.appendingPathComponent("preferences.json")),
            let saved = try? JSONSerialization.jsonObject(with: data) as? [String: String], let folder = saved["outputDirectory"] {
             output = folder
@@ -331,6 +352,51 @@ final class DownloadModel: ObservableObject {
                                 fallback: "短剧识别未完成，请重试。")
     }
 
+    @MainActor
+    func lookupCollection(_ text: String) async throws -> VideoCollection {
+        let fallback = "合集识别未完成，请重试或粘贴合集页链接。"
+        var parameters = ["text": text, "use_browser": useBrowserLogin ? "true" : "false"]
+        let response: VideoCollectionLookup = try await tiktokRequest("video_collection", parameters: parameters, fallback: fallback)
+        if let collection = response.collection { return collection }
+        try Task.checkCancellation()
+        if let video = response.browser_video, let playlist = try await CollectionPage().playlist(for: video) {
+            guard !playlist.isEmpty else { throw TikTokSeriesError(message: "这条 TikTok 作品没有公开的创作者合集。") }
+            parameters["text"] = video.absoluteString
+            parameters["browser_playlist"] = playlist
+            let resolved: VideoCollectionLookup = try await tiktokRequest("video_collection", parameters: parameters, fallback: fallback)
+            if let collection = resolved.collection { return collection }
+        }
+        throw TikTokSeriesError(message: fallback)
+    }
+
+    func enqueueCollection(_ collection: VideoCollection) {
+        guard !closing else { return }
+        let destination = URL(fileURLWithPath: output).resolvingSymlinksInPath().pathComponents
+        var seen = Set<String>()
+        var added = 0
+        for (index, url) in collection.links.enumerated() where seen.insert(url).inserted {
+            let position = index + 1
+            if let previous = rows.lastIndex(where: { $0.url == url && $0.collectionKey == collection.key }) {
+                let row = rows[previous]
+                rows[previous].seriesTitle = collection.title
+                rows[previous].collectionPosition = position
+                guard row.finished, !row.active else { continue }
+                if !row.failed, !row.cancelled, !row.files.isEmpty, row.files.allSatisfy({ file in
+                    FileManager.default.fileExists(atPath: file.path) &&
+                    URL(fileURLWithPath: file.path).resolvingSymlinksInPath().pathComponents.starts(with: destination)
+                }) { continue }
+                resetForRetry(previous)
+            } else {
+                rows.append(DownloadRow(platform: collection.platform, url: url, seriesTitle: collection.title,
+                                        collectionKey: collection.key, collectionPosition: position))
+            }
+            added += 1
+        }
+        message = added > 0 ? "已加入 \(added) 个合集作品" : "合集作品已完成或已在队列。"
+        isError = false
+        persist(); runNext()
+    }
+
     func searchTikTokSeries(_ title: String) async throws -> TikTokTitleSearchResult {
         var seen = Set<String>()
         let known = rows.compactMap { row -> [String: String]? in
@@ -394,7 +460,10 @@ final class DownloadModel: ObservableObject {
             }
             var request = ["mode": "download", "text": row.url, "output": output,
                            "use_browser": useBrowserLogin ? "true" : "false"]
-            if let current {
+            if let key = row.collectionKey {
+                request["collection_key"] = key
+                request["series_title"] = row.seriesTitle ?? row.platform + " 合集"
+            } else if let current {
                 request["series_title"] = current.seriesTitle
             } else if let seriesID = row.shortDramaSeriesKey {
                 let episodes = rows.filter { $0.shortDramaSeriesKey == seriesID }
@@ -416,9 +485,10 @@ final class DownloadModel: ObservableObject {
         persist(); runNext()
     }
     func retryFailedEpisodes() {
-        var queued = Set(rows.filter { !$0.finished }.map(\.url))
-        for index in rows.indices where rows[index].failed && !rows[index].active && rows[index].shortDramaSeriesKey != nil {
-            if queued.insert(rows[index].url).inserted { resetForRetry(index) }
+        var queued = Set(rows.filter { !$0.finished || $0.active }.map { ($0.groupKey ?? "") + "\n" + $0.url })
+        for index in rows.indices where rows[index].failed && !rows[index].active {
+            guard let key = rows[index].groupKey else { continue }
+            if queued.insert(key + "\n" + rows[index].url).inserted { resetForRetry(index) }
         }
         persist(); runNext()
     }
@@ -444,6 +514,7 @@ final class DownloadModel: ObservableObject {
     private func environment() -> [String: String] {
         var value = ProcessInfo.processInfo.environment
         value["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"; value["PYTHONDONTWRITEBYTECODE"] = "1"
+        if isPreview { value["SHIYING_SUPPORT"] = support.path }
         return value
     }
     private func launch(_ request: [String: String], row: DownloadRow? = nil) -> Bool {

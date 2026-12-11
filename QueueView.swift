@@ -49,8 +49,8 @@ struct ContentView: View {
                 tool("doc.on.clipboard", "粘贴链接并下载", shortcut: "v") { model.paste() }
                 tool(model.paused ? "play.circle" : "pause.circle", model.paused ? "继续队列" : "当前下载完成后暂停队列") { model.toggleQueue() }
                     .disabled(!model.busy && !model.rows.contains { !$0.finished })
-                if model.rows.contains(where: { $0.failed && !$0.active && $0.shortDramaSeriesKey != nil }) {
-                    tool("arrow.clockwise.circle", "重试失败分集") { model.retryFailedEpisodes() }
+                if model.rows.contains(where: { $0.failed && !$0.active && $0.groupKey != nil }) {
+                    tool("arrow.clockwise.circle", "重试失败分集或合集作品") { model.retryFailedEpisodes() }
                 }
                 Spacer(minLength: 10)
                 if model.busy || model.resolving > 0 { ProgressView().controlSize(.mini) }
@@ -109,7 +109,7 @@ struct ContentView: View {
                                     .accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 5) {
                                     Text(series.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                                    Text("\(series.episodes.count) 集 · \(series.status)")
+                                    Text("\(series.episodes.count) \(series.unit) · \(series.status)")
                                         .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                                 }
                                 Spacer()
@@ -126,7 +126,7 @@ struct ContentView: View {
     }
 
     private func seriesDetail(_ key: String) -> some View {
-        let series = DownloadSeries(episodes: model.rows.filter { $0.shortDramaSeriesKey == key })
+        let series = DownloadSeries(episodes: model.rows.filter { $0.groupKey == key })
         let episodes = series.orderedEpisodes
         return VStack(spacing: 0) {
             HStack(spacing: 14) {
@@ -135,7 +135,7 @@ struct ContentView: View {
                 }
                 Text(series.title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
                 Spacer()
-                Text("\(episodes.count) 集").font(.system(size: 12)).foregroundStyle(.secondary)
+                Text("\(episodes.count) \(series.unit)").font(.system(size: 12)).foregroundStyle(.secondary)
             }.padding(.horizontal, 20).padding(.vertical, 12)
             Divider()
             if episodes.isEmpty {
@@ -183,7 +183,10 @@ private struct DownloadTaskView: View {
     let accent: Color
     var showEpisodeNumber = false
     private var title: String {
-        if showEpisodeNumber, let episode = row.episodeNumber { return "第 \(episode) 集" }
+        if showEpisodeNumber, let number = row.episodeNumber {
+            if row.collectionKey != nil { return row.files.isEmpty ? "作品 \(number)" : row.title }
+            return "第 \(number) 集"
+        }
         return row.title
     }
     var body: some View {
@@ -234,7 +237,7 @@ private struct VideoPreview: View {
 }
 
 private struct AddLinksView: View {
-    private enum Mode { case links, hongguo, tiktok }
+    private enum Mode { case links, hongguo, tiktok, collection }
 
     private struct SeriesLookup: Equatable {
         let text: String
@@ -258,11 +261,16 @@ private struct AddLinksView: View {
     @State private var lookupAttempt = 0
     @State private var lookupResult: (request: SeriesLookup, series: TikTokSeries)?
     @State private var lookupError: (request: SeriesLookup, message: String)?
+    @State private var collectionText = ""
+    @State private var collectionAttempt = 0
+    @State private var collectionResult: (request: SeriesLookup, value: VideoCollection)?
+    @State private var collectionError: (request: SeriesLookup, message: String)?
     @State private var searchText = ""
     @State private var titleSearch: TitleSearch?
     @State private var searchResult: TikTokTitleSearchResult?
     @State private var searchError: String?
     @FocusState private var tiktokFocused: Bool
+    @FocusState private var collectionFocused: Bool
 
     private var lookup: SeriesLookup {
         SeriesLookup(text: tiktokText.trimmingCharacters(in: .whitespacesAndNewlines), attempt: lookupAttempt)
@@ -270,6 +278,14 @@ private struct AddLinksView: View {
 
     private var tiktokSeries: TikTokSeries? {
         lookupResult?.request == lookup ? lookupResult?.series : nil
+    }
+
+    private var collectionLookup: SeriesLookup {
+        SeriesLookup(text: collectionText.trimmingCharacters(in: .whitespacesAndNewlines), attempt: collectionAttempt)
+    }
+
+    private var videoCollection: VideoCollection? {
+        collectionResult?.request == collectionLookup ? collectionResult?.value : nil
     }
 
     private var source: String? {
@@ -282,10 +298,16 @@ private struct AddLinksView: View {
             return "hongguo://series/\(series)" + (allEpisodes ? "" : "?episode=\(episode)")
         case .tiktok:
             return tiktokSeries?.links.joined(separator: "\n")
+        case .collection:
+            return videoCollection?.links.joined(separator: "\n")
         }
     }
 
     private var submitLabel: String {
+        if mode == .collection {
+            guard let collection = videoCollection else { return "下载合集" }
+            return "\(model.paused ? "加入" : "下载") \(collection.links.count) 个作品"
+        }
         if mode == .tiktok {
             guard let series = tiktokSeries else { return "下载分集" }
             return model.paused ? "加入 \(series.links.count) 集" : "下载 \(series.links.count) 集"
@@ -299,9 +321,12 @@ private struct AddLinksView: View {
             Picker("添加方式", selection: $mode) {
                 Text("视频链接").tag(Mode.links)
                 Text("短剧整剧").tag(Mode.tiktok)
+                Text("作品合集").tag(Mode.collection)
                 Text("红果剧集编号").tag(Mode.hongguo)
             }.pickerStyle(.segmented)
             switch mode {
+            case .collection:
+                collectionFields
             case .hongguo:
                 TextField("红果剧集编号", text: $series).textFieldStyle(.roundedBorder)
                 HStack { Text("下载第"); TextField("集号", text: $episode).frame(width: 62).textFieldStyle(.roundedBorder).disabled(allEpisodes); Text("集"); Spacer(); Toggle("全部剧集", isOn: $allEpisodes) }
@@ -357,10 +382,55 @@ private struct AddLinksView: View {
                 }
                 Button(submitLabel) {
                     guard let source else { return }
-                    model.enqueue(source, seriesTitle: mode == .tiktok ? tiktokSeries?.title : nil); dismiss()
+                    if mode == .collection, let videoCollection {
+                        model.enqueueCollection(videoCollection)
+                    } else {
+                        model.enqueue(source, seriesTitle: mode == .tiktok ? tiktokSeries?.title : nil)
+                    }
+                    dismiss()
                 }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(source == nil)
             }
         }.padding(26).frame(width: 540)
+    }
+
+    private var collectionFields: some View {
+        let request = collectionLookup
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("粘贴抖音或 TikTok 合集里的任意一条作品，也可以粘贴合集页。")
+                .font(.system(size: 12)).foregroundStyle(.secondary)
+            HStack {
+                TextField("作品链接或合集页链接", text: $collectionText)
+                    .textFieldStyle(.roundedBorder).focused($collectionFocused)
+                Button("粘贴") { collectionText = NSPasteboard.general.string(forType: .string) ?? "" }
+            }
+            if let collection = videoCollection {
+                Text("\(collection.title) · \(collection.links.count) 个作品").fontWeight(.medium)
+            } else if let error = collectionError, error.request == request {
+                HStack {
+                    Text(error.message).foregroundStyle(.red)
+                    Spacer()
+                    Button("重试") { collectionAttempt += 1 }
+                }
+            } else if !request.text.isEmpty {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("正在识别合集…").foregroundStyle(.secondary)
+                }
+            }
+        }.font(.system(size: 12))
+            .onAppear { collectionFocused = true }
+            .task(id: request) {
+                guard !request.text.isEmpty, collectionResult?.request != request, collectionError?.request != request else { return }
+                do {
+                    try await Task.sleep(for: .milliseconds(450))
+                    let collection = try await model.lookupCollection(request.text)
+                    guard !Task.isCancelled, collectionLookup == request else { return }
+                    collectionResult = (request, collection)
+                } catch {
+                    guard !Task.isCancelled, collectionLookup == request else { return }
+                    collectionError = (request, error.localizedDescription)
+                }
+            }
     }
 
     private var tiktokTitleSearch: some View {

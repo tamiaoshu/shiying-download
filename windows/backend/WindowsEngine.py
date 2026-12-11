@@ -30,6 +30,44 @@ def refresh_cookie():
     # 读取只在Windows用户主动开启登录选项时由Runner调用，明文不回传界面。
     return len(site_cookie('douyin.com'))
 
+def prepare_runtime(root, output, platform='抖音'):
+    binary = TOOLS / 'DouK' / 'DouK-Downloader.exe'
+    if not binary.is_file():
+        raise FileNotFoundError(binary)
+    for source in binary.parent.iterdir():
+        if source.name == 'Volume':
+            continue
+        destination = root / source.name
+        if source.is_dir():
+            shutil.copytree(source, destination, copy_function=shutil.copyfile)
+        else:
+            shutil.copyfile(source, destination)
+    exe = root / binary.name
+    environment = {**os.environ, 'PYTHONIOENCODING': 'utf-8', 'NO_COLOR': '1', 'TERM': 'dumb'}
+    # 选择中文并完成首次启动，之后才能使用固定的下载菜单编号。
+    initialized = subprocess.run([str(exe)], input='1\nYES\nq\n', cwd=root, capture_output=True,
+                                 text=True, encoding='utf-8', errors='replace', timeout=45,
+                                 env=environment, **process_options())
+    config = root / 'Volume/settings.json'
+    if initialized.returncode or not config.is_file():
+        raise RuntimeError('抖音组件初始化未完成，请重试。')
+    with sqlite3.connect(root / 'Volume/DouK-Downloader.db') as db:
+        db.execute("UPDATE config_data SET VALUE=0 WHERE NAME IN ('Logger','Record')")
+        db.execute("UPDATE option_data SET VALUE='zh_CN' WHERE NAME='Language'")
+    settings = json.loads(config.read_text(encoding='utf-8-sig'))
+    settings.update(root=str(output), folder_name='media', run_command='', storage_format='',
+                    max_retry=2, download=True, folder_mode=False)
+    if os.environ.get('SHIYING_USE_BROWSER') == '1' or os.environ.get('SHIYING_COOKIE_FILE'):
+        try:
+            domain = 'douyin.com' if platform == '抖音' else 'tiktok.com'
+            key = 'cookie' if platform == '抖音' else 'cookie_tiktok'
+            settings[key] = '; '.join(c.name + '=' + c.value for c in site_cookie(domain))
+        except Exception:
+            pass
+    config.write_text(json.dumps(settings, ensure_ascii=False), encoding='utf-8')
+    return exe
+
+
 def download_one(platform,url,output,timeout):
     binary=TOOLS/'DouK'/'DouK-Downloader.exe'
     result={'platform':platform,'url':url,'status':'failed','files':[]}
@@ -37,35 +75,11 @@ def download_one(platform,url,output,timeout):
         result['error']='缺少抖音下载组件，请重新安装拾影下载。';return result
     output=Path(output);output.mkdir(parents=True,exist_ok=True)
     with private_runtime() as root:
-        for source in binary.parent.iterdir():
-            if source.name=='Volume':continue
-            dest=root/source.name
-            if source.is_dir():shutil.copytree(source,dest,copy_function=shutil.copyfile)
-            else:shutil.copyfile(source,dest)
-        exe=root/binary.name
-        environment={**os.environ,'PYTHONIOENCODING':'utf-8','NO_COLOR':'1','TERM':'dumb'}
-        # 上游程序首次运行生成自己的默认数据库与配置，不使用其他机器的文件。
-        # 与本用户已使用的同版本 DouK 保持一致，按首次启动流程选择中文并完成初始化。
-        # 直接传 q 会停在语言选择，下一次的下载菜单编号会被误当成语言编号。
-        initialized = subprocess.run([str(exe)],input='1\nYES\nq\n',cwd=root,capture_output=True,text=True,
-                       encoding='utf-8',errors='replace',timeout=45,env=environment,**process_options())
-        config=root/'Volume/settings.json'
-        if initialized.returncode != 0 or not config.exists():
+        try:
+            exe=prepare_runtime(root,output,platform)
+        except (OSError, RuntimeError, subprocess.TimeoutExpired):
             result['error']='抖音组件初始化未完成，请重试。';return result
-        with sqlite3.connect(root/'Volume/DouK-Downloader.db') as db:
-            db.execute("UPDATE config_data SET VALUE=0 WHERE NAME IN ('Logger','Record')")
-            db.execute("UPDATE option_data SET VALUE='zh_CN' WHERE NAME='Language'")
-        settings=json.loads(config.read_text(encoding='utf-8-sig'))
-        # 上游会清理 folder_name 开头的点；不要把隐藏任务目录名作为它的文件夹名。
-        # 固定子目录始终留在任务目录内，再由统一发布逻辑平铺成片。
-        settings.update(root=str(output),folder_name='media',run_command='',
-                        storage_format='',max_retry=2,download=True,folder_mode=False)
-        if os.environ.get('SHIYING_USE_BROWSER')=='1' or os.environ.get('SHIYING_COOKIE_FILE'):
-            try:
-                domain='douyin.com' if platform=='抖音' else 'tiktok.com'
-                settings['cookie' if platform=='抖音' else 'cookie_tiktok']='; '.join(c.name+'='+c.value for c in site_cookie(domain))
-            except Exception:pass
-        config.write_text(json.dumps(settings,ensure_ascii=False),encoding='utf-8')
+        environment={**os.environ,'PYTHONIOENCODING':'utf-8','NO_COLOR':'1','TERM':'dumb'}
         menu='2' if platform=='抖音' else '13'
         proc=subprocess.Popen([str(exe)],cwd=root,stdin=subprocess.PIPE,stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT,env=environment,**process_options())

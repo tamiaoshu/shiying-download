@@ -25,3 +25,17 @@ test('同剧归成一行，点开按集号排序并保留已有任务状态',()=
  assert.deepEqual(orderedEpisodes(rows,entries[0].key),[completed,failed]);
  assert.equal(seriesStatus(entries[0].episodes),'1 集已完成 · 1 集失败');
 });
+test('作品合集按目录顺序显示，与同地址的普通视频各自保留',()=>{
+ const collectionKey='Douyin-Mix-7704965877925414921';
+ const first={platform:'抖音',url:'https://www.douyin.com/video/10',collectionKey,collectionPosition:1,seriesTitle:'示例合集'};
+ const second={...first,url:'https://www.douyin.com/video/20',collectionPosition:2,finished:true};
+ const single={platform:first.platform,url:first.url};
+ const rows=[second,single,first];
+ const entries=groupDownloadRows(rows);
+ assert.equal(entries.length,2);
+ assert.equal(entries[0].title,'示例合集');
+ assert.equal(entries[1].row,single);
+ assert.deepEqual(orderedEpisodes(rows,collectionKey),[first,second]);
+ assert.equal(seriesStatus(entries[0].episodes),'1 个作品已完成 · 1 个作品等待');
+ assert.equal(groupDownloadRows([first])[0].key,collectionKey);
+});

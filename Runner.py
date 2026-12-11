@@ -33,6 +33,20 @@ signal.signal(signal.SIGTERM, cancel)
 
 def main():
     request = json.loads(sys.stdin.readline())
+    if request.get('mode') == 'video_collection':
+        from Collections import BrowserVideoRequired, lookup_collection
+        try:
+            collection = lookup_collection(request.get('text', ''), engine=engine,
+                                           use_browser=request.get('use_browser') == 'true',
+                                           browser_playlist=request.get('browser_playlist'))
+        except BrowserVideoRequired as error:
+            emit('video_collection', browser_video=error.url)
+            return 0
+        except ValueError as error:
+            emit('error', message=str(error))
+            return 1
+        emit('video_collection', collection=collection)
+        return 0
     if request.get('mode') == 'tiktok_series_search':
         from TikTokSearch import search_series
         try:
@@ -71,7 +85,12 @@ def main():
     if isinstance(series_title, str) and len(links) == 1:
         from TikTokSeries import series_directory, series_output_directory
         platform, url = links[0]
-        if platform == 'TikTok短剧':
+        collection_key = request.get('collection_key')
+        if collection_key and platform in ('抖音', 'TikTok'):
+            from Collections import collection_storage_key
+            if collection_storage_key(collection_key):
+                output = series_directory(output, collection_key, series_title)
+        elif platform == 'TikTok短剧':
             output = series_output_directory(output, url, series_title)
         elif platform == DRAMAGO:
             output = series_directory(output, 'DramaGo-' + dramago_page(url)[0], series_title)

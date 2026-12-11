@@ -13,10 +13,18 @@ function seriesTitle(rows, key) {
  return rows.find(row => row.seriesTitle)?.seriesTitle || key;
 }
 
+function groupedWork(row) {
+ return row.collectionKey ? { key: row.collectionKey, number: row.collectionPosition ?? Number.MAX_SAFE_INTEGER } : shortDramaEpisode(row);
+}
+
+function seriesUnit(rows) {
+ return rows[0]?.collectionKey ? '个作品' : '集';
+}
+
 function groupDownloadRows(rows) {
  const groups = new Map();
  for (const row of rows) {
-  const episode = shortDramaEpisode(row);
+  const episode = groupedWork(row);
   if (!episode) continue;
   const group = groups.get(episode.key) || [];
   group.push(row);
@@ -25,9 +33,9 @@ function groupDownloadRows(rows) {
  const shown = new Set();
  const entries = [];
  for (const row of rows) {
-  const key = shortDramaEpisode(row)?.key;
+  const key = groupedWork(row)?.key;
   const episodes = groups.get(key);
-  if (!episodes || episodes.length < 2) {
+  if (!episodes || (episodes.length < 2 && !row.collectionKey)) {
    entries.push({ row });
   } else if (!shown.has(key)) {
    shown.add(key);
@@ -38,7 +46,7 @@ function groupDownloadRows(rows) {
 }
 
 function orderedEpisodes(rows, key) {
- return rows.map(row => ({ row, episode: shortDramaEpisode(row) }))
+ return rows.map(row => ({ row, episode: groupedWork(row) }))
   .filter(({ episode }) => episode?.key === key)
   .sort((a, b) => a.episode.number - b.episode.number)
   .map(({ row }) => row);
@@ -51,7 +59,7 @@ function seriesStatus(rows) {
   counts[index]++;
  }
  const labels = ['已完成', '下载中', '等待', '失败', '已停止'];
- return counts.flatMap((count, index) => count ? [count + ' 集' + labels[index]] : []).join(' · ');
+ return counts.flatMap((count, index) => count ? [count + ' ' + seriesUnit(rows) + labels[index]] : []).join(' · ');
 }
 
-if (typeof module !== 'undefined') module.exports = { shortDramaEpisode, groupDownloadRows, orderedEpisodes, seriesStatus };
+if (typeof module !== 'undefined') module.exports = { shortDramaEpisode, groupedWork, groupDownloadRows, orderedEpisodes, seriesStatus };
