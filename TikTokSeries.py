@@ -12,7 +12,7 @@ from urllib.request import Request, urlopen
 
 from Runtime import process_options
 from TikTok import CRAWLER, cookie_header, resolve_short_link
-from Universal import URL_PATTERN
+from Universal import URL_PATTERN, verify_video
 
 
 EPISODE_PATH = re.compile(r'/shortdrama/episode/([0-9]{1,25})/([1-9][0-9]{0,3})/?')
@@ -42,11 +42,41 @@ def series_output_directory(output, url, title):
     return series_directory(output, series_id, title)
 
 
+def matching_series_folders(output, series_id):
+    suffix = f' [{series_id}]'
+    if output.name.endswith(suffix):
+        return [output] if output.is_dir() and not output.is_symlink() else []
+    return sorted(path for path in output.iterdir()
+                  if path.name.endswith(suffix) and path.is_dir() and not path.is_symlink())
+
+
+def existing_episode(output, url):
+    """只认带剧集 ID 的本地目录和对应集号，经媒体校验后复用文件。"""
+    try:
+        parsed = urlsplit(url)
+    except ValueError:
+        return None
+    match = EPISODE_PATH.fullmatch(parsed.path)
+    if parsed.scheme != 'https' or parsed.hostname not in EPISODE_HOSTS or parsed.netloc.lower() != parsed.hostname or not match:
+        return None
+    series_id, number = match.groups()
+    names = (f'第{int(number):02d}集.mp4', f'第{number}集.mp4', f'TikTok短剧-{series_id}-第{number}集.mp4')
+    for folder in matching_series_folders(output, series_id):
+        for name in dict.fromkeys(names):
+            path = folder / name
+            if path.is_symlink() or not path.is_file():
+                continue
+            try:
+                return verify_video(path, local_only=True)
+            except (OSError, ValueError, subprocess.SubprocessError):
+                continue
+    return None
+
+
 def series_directory(output, series_id, title):
     suffix = f' [{series_id}]'
     # 使用剧集 ID 匹配旧文件夹，标题变化与单集重试共用同一位置。
-    folders = sorted(path for path in output.iterdir()
-                     if path.name.endswith(suffix) and path.is_dir() and not path.is_symlink())
+    folders = matching_series_folders(output, series_id)
     if folders:
         return folders[0]
 

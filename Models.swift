@@ -201,6 +201,10 @@ final class DownloadModel: ObservableObject {
     @Published var message = ""
     @Published var isError = false
     @Published var useBrowserLogin = UserDefaults.standard.object(forKey: "useBrowserLogin") as? Bool ?? true
+    @Published var cookieFile = ""
+    private var awaitingTikTokBrowserReturn = false
+    private var checkingLocalTikTok = false
+    private var activeObserver: NSObjectProtocol?
     private var downloads: [UUID: DownloadProcess] = [:]
     private var closing = false
     private var resolvers: [UUID: Process] = [:]
@@ -213,8 +217,9 @@ final class DownloadModel: ObservableObject {
         support = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support/\(name)", isDirectory: true)
         let fallback = NSHomeDirectory() + "/Downloads/\(name)"
         if let data = try? Data(contentsOf: support.appendingPathComponent("preferences.json")),
-           let saved = try? JSONSerialization.jsonObject(with: data) as? [String: String], let folder = saved["outputDirectory"] {
-            output = folder
+           let saved = try? JSONSerialization.jsonObject(with: data) as? [String: String] {
+            output = saved["outputDirectory"] ?? fallback
+            cookieFile = saved["cookieFile"] ?? ""
         } else { output = fallback }
         if let data = UserDefaults.standard.data(forKey: "recentFiles"), let value = try? JSONDecoder().decode([RecentFile].self, from: data) { recents = value }
         if let data = UserDefaults.standard.data(forKey: "queueRowsV2"), let value = try? JSONDecoder().decode([DownloadRow].self, from: data) {
@@ -227,11 +232,19 @@ final class DownloadModel: ObservableObject {
         }
         reloadHistory()
         savePreferences()
+        activeObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.handleAppBecameActive()
+        }
+        DispatchQueue.main.async { [weak self] in
+            self?.checkLocalTikTok(autoTriggered: true)
+        }
     }
 
     var status: String {
         if isError && !message.isEmpty { return message }
-        if refreshing { return "正在更新抖音登录…" }
+        if refreshing { return "正在从默认浏览器同步登录状态…" }
         if resolving > 0 { return "正在添加链接…" }
         let active = rows.filter(\.active)
         if let current = active.first {
@@ -250,9 +263,84 @@ final class DownloadModel: ObservableObject {
         UserDefaults.standard.set(output, forKey: "outputDirectory")
         UserDefaults.standard.set(useBrowserLogin, forKey: "useBrowserLogin")
         try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
-        if let data = try? JSONSerialization.data(withJSONObject: ["outputDirectory": output], options: [.prettyPrinted]) {
+        var payload = ["outputDirectory": output]
+        if !cookieFile.isEmpty { payload["cookieFile"] = cookieFile }
+        if let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted]) {
             try? data.write(to: support.appendingPathComponent("preferences.json"), options: .atomic)
         }
+    }
+
+    private func handleAppBecameActive() {
+        guard awaitingTikTokBrowserReturn, !closing else { return }
+        awaitingTikTokBrowserReturn = false
+        checkLocalTikTok(autoTriggered: true)
+    }
+
+    func openTikTokInBrowser(targetURL: String? = nil) {
+        let failedEpisodeURL = rows.first(where: {
+            $0.failed && $0.platform.contains("TikTok") && $0.url.hasPrefix("https://")
+        })?.url
+        let raw = targetURL ?? failedEpisodeURL ?? "https://www.tiktok.com/"
+        guard let url = URL(string: raw), url.scheme == "https",
+              let host = url.host, host == "tiktok.com" || host.hasSuffix(".tiktok.com") else { return }
+        let opened = NSWorkspace.shared.open(url)
+        awaitingTikTokBrowserReturn = opened
+        isError = !opened
+        message = opened ? "已在默认浏览器打开 TikTok，切回拾影时会核对本地分集。" : "未能打开默认浏览器。"
+    }
+
+    func checkLocalTikTok(autoTriggered: Bool = false) {
+        guard !closing, !checkingLocalTikTok else { return }
+        let failed = rows.filter { $0.failed && !$0.active && $0.tiktokSeriesID != nil }
+        guard !failed.isEmpty else { return }
+        let ids = Set(failed.map(\.id))
+        let folder = output
+        checkingLocalTikTok = true
+        resolve(["mode": "check_local_tiktok", "output": folder, "text": failed.map(\.url).joined(separator: "\n")]) { [weak self] records in
+            guard let self, !self.closing else { return }
+            self.checkingLocalTikTok = false
+            guard folder == self.output else { return }
+            let report = records?.first { $0["event"] as? String == "local_tiktok" }
+            let matches = report?["matches"] as? [[String: Any]] ?? []
+            let byURL = Dictionary(uniqueKeysWithValues: matches.compactMap { result in
+                (result["url"] as? String).map { ($0, result) }
+            })
+            var found = 0
+            for index in self.rows.indices where ids.contains(self.rows[index].id) &&
+                self.rows[index].failed && !self.rows[index].active {
+                if let result = byURL[self.rows[index].url] {
+                    self.applyResult(result, at: index)
+                    found += 1
+                }
+            }
+            if found > 0 {
+                self.isError = false
+                self.message = "已找到并复用 \(found) 集本地视频。"
+                self.persist()
+            } else if !autoTriggered {
+                self.isError = true
+                self.message = report == nil ? "本地分集核对失败。" : "下载目录里没有与失败任务匹配的有效分集。"
+            }
+        }
+    }
+
+    func chooseCookieFile() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "导入 Cookie 文件"
+        if panel.runModal() == .OK, let url = panel.url {
+            cookieFile = url.path
+            savePreferences()
+            isError = false
+            message = "已启用 Cookie 文件：\(url.lastPathComponent)"
+        }
+    }
+
+    func clearCookieFile() {
+        cookieFile = ""
+        savePreferences()
     }
     func persist() {
         if let data = try? JSONEncoder().encode(rows) { UserDefaults.standard.set(data, forKey: "queueRowsV2") }
@@ -424,9 +512,18 @@ final class DownloadModel: ObservableObject {
         }
     }
 
+    private func withSiteSession(_ request: [String: Any], row: DownloadRow? = nil) -> [String: Any] {
+        var payload = request
+        if !cookieFile.isEmpty && payload["use_browser"] != nil {
+            payload["use_browser"] = "true"
+        }
+        return payload
+    }
+
     private func resolve(_ request: [String: Any], completion: @escaping ([[String: Any]]?) -> Void) {
+        let payload = withSiteSession(request)
         guard let runner = Bundle.main.url(forResource: "Runner", withExtension: "py"),
-              let data = try? JSONSerialization.data(withJSONObject: request) else { completion(nil); return }
+              let data = try? JSONSerialization.data(withJSONObject: payload) else { completion(nil); return }
         let identifier = UUID(), task = Process(), input = Pipe(), outputPipe = Pipe()
         task.executableURL = URL(fileURLWithPath: python); task.arguments = ["-u", runner.path]
         task.standardInput = input; task.standardOutput = outputPipe; task.standardError = FileHandle.nullDevice
@@ -504,6 +601,10 @@ final class DownloadModel: ObservableObject {
     }
     func shutdown() {
         closing = true
+        if let observer = activeObserver {
+            NotificationCenter.default.removeObserver(observer)
+            activeObserver = nil
+        }
         persist()
         for id in downloads.keys { stopDownload(id) }
         for task in resolvers.values where task.isRunning { task.terminate() }
@@ -515,15 +616,19 @@ final class DownloadModel: ObservableObject {
         var value = ProcessInfo.processInfo.environment
         value["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"; value["PYTHONDONTWRITEBYTECODE"] = "1"
         if isPreview { value["SHIYING_SUPPORT"] = support.path }
+        if !cookieFile.isEmpty && FileManager.default.isReadableFile(atPath: cookieFile) {
+            value["SHIYING_COOKIE_FILE"] = cookieFile
+        }
         return value
     }
-    private func launch(_ request: [String: String], row: DownloadRow? = nil) -> Bool {
+    private func launch(_ request: [String: Any], row: DownloadRow? = nil) -> Bool {
+        let payload = withSiteSession(request, row: row)
         guard let runner = Bundle.main.url(forResource: "Runner", withExtension: "py"),
-              let bytes = try? JSONSerialization.data(withJSONObject: request),
+              let bytes = try? JSONSerialization.data(withJSONObject: payload),
               FileManager.default.isExecutableFile(atPath: python) else {
             message = "未找到本机下载组件，请重新安装拾影下载。"; isError = true; return false
         }
-        let download = DownloadProcess(row: row, seriesTitle: request["series_title"])
+        let download = DownloadProcess(row: row, seriesTitle: payload["series_title"] as? String)
         let task = download.task, input = Pipe(), outputPipe = Pipe()
         task.executableURL = URL(fileURLWithPath: python); task.arguments = ["-u", runner.path]
         task.standardInput = input; task.standardOutput = outputPipe; task.standardError = FileHandle.nullDevice; task.environment = environment()
@@ -570,6 +675,26 @@ final class DownloadModel: ObservableObject {
         persist(); runNext()
     }
 
+    private func applyResult(_ result: [String: Any], at index: Int) {
+        guard let status = result["status"] as? String,
+              !rows[index].cancelled || status == "success" else { return }
+        rows[index].finished = true
+        rows[index].cancelled = status == "cancelled"
+        rows[index].failed = status != "success" && !rows[index].cancelled
+        let reused = result["reused"] as? Bool == true
+        rows[index].state = status == "success" ? (reused ? "已复用本地文件" : "下载完成") : rows[index].cancelled ? "已停止" : result["error"] as? String ?? "下载失败，可重试"
+        if rows[index].failed && result["error_code"] as? String == "rate_limited" {
+            paused = true
+            message = "片源限流，队列已暂停。"
+            isError = true
+        }
+        if let value = result["files"], let encoded = try? JSONSerialization.data(withJSONObject: value), let files = try? JSONDecoder().decode([MediaFile].self, from: encoded) {
+            rows[index].files = files
+            for file in files { recents.removeAll { $0.file.path == file.path }; recents.insert(RecentFile(file: file, platform: rows[index].platform, date: Date()), at: 0) }
+            recents = Array(recents.prefix(300))
+        }
+    }
+
     private func event(_ bytes: Data, id: UUID) {
         guard !closing, downloads[id] != nil,
               let data = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any], let kind = data["event"] as? String else { return }
@@ -594,22 +719,8 @@ final class DownloadModel: ObservableObject {
             if let speed = (data["speed"] as? NSNumber)?.int64Value, speed > 0 { detail += " · " + ByteCountFormatter.string(fromByteCount: speed, countStyle: .file) + "/秒" }
             rows[index].state = detail
         case "result":
-            guard let result = data["result"] as? [String: Any], let status = result["status"] as? String else { return }
-            if rows[index].cancelled && status != "success" { return }
-            rows[index].finished = true
-            rows[index].cancelled = status == "cancelled"
-            rows[index].failed = status != "success" && !rows[index].cancelled
-            rows[index].state = status == "success" ? "下载完成" : rows[index].cancelled ? "已停止" : result["error"] as? String ?? "下载失败，可重试"
-            if rows[index].failed && result["error_code"] as? String == "rate_limited" {
-                paused = true
-                message = "片源限流，队列已暂停。"
-                isError = true
-            }
-            if let value = result["files"], let encoded = try? JSONSerialization.data(withJSONObject: value), let files = try? JSONDecoder().decode([MediaFile].self, from: encoded) {
-                rows[index].files = files
-                for file in files { recents.removeAll { $0.file.path == file.path }; recents.insert(RecentFile(file: file, platform: rows[index].platform, date: Date()), at: 0) }
-                recents = Array(recents.prefix(300))
-            }
+            guard let result = data["result"] as? [String: Any] else { return }
+            applyResult(result, at: index)
             persist()
         case "cancelled", "error":
             rows[index].finished = true

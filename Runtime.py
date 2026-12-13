@@ -35,7 +35,7 @@ def app_site_cookies(domain):
         if not all(isinstance(part, str) for part in (cookie_domain, name, value, path)):
             continue
         suffix = cookie_domain.lstrip('.')
-        if suffix not in (domain, host) or not name or any(c in name + value for c in '\r\n;'):
+        if not (suffix == domain or suffix.endswith('.' + domain)) or not name or any(c in name + value for c in '\r\n;'):
             continue
         if not path.startswith('/') or path.startswith('//'):
             continue
@@ -64,8 +64,33 @@ def chrome_profile():
     return (Path(os.environ.get('LOCALAPPDATA', Path.home())) / 'Google/Chrome/User Data/Default'
             if WINDOWS else Path.home() / 'Library/Application Support/Google/Chrome/Default')
 
+def chrome_cookie_files():
+    default_root = chrome_profile()
+    user_data = default_root.parent
+    roots = [default_root]
+    try:
+        if user_data.is_dir():
+            others = sorted(
+                (p for p in user_data.iterdir() if p.is_dir() and p.name.startswith('Profile ')),
+                key=lambda p: p.stat().st_mtime,
+                reverse=True,
+            )
+            roots.extend(others)
+    except OSError:
+        pass
+    files = []
+    for root in roots:
+        path = root / 'Network/Cookies' if (root / 'Network/Cookies').exists() else root / 'Cookies'
+        try:
+            if path.exists():
+                files.append(path)
+        except OSError:
+            if root == default_root:
+                files.append(path)
+    return files or [default_root / 'Cookies']
+
 def site_cookie(domain):
-    """仅使用对应站点，优先使用应用内登录，其次是导入文件和已开启的 Chrome。"""
+    """仅使用对应站点，优先使用应用内登录，其次是导入文件和已开启的浏览器。"""
     domain = domain.lstrip('.')
     if cookies := app_site_cookies(domain):
         return cookies
@@ -73,16 +98,54 @@ def site_cookie(domain):
     if manual:
         jar = MozillaCookieJar(manual)
         jar.load(ignore_discard=True, ignore_expires=False)
-    else:
-        if WINDOWS and os.environ.get('SHIYING_USE_BROWSER') != '1':
-            return []
-        import browser_cookie3
-        root = chrome_profile()
-        path = root / 'Network/Cookies' if (root / 'Network/Cookies').exists() else root / 'Cookies'
-        jar = browser_cookie3.chrome(cookie_file=str(path), domain_name=domain)
-    # Netscape 格式允许无值条目；它们不能拼接成请求头，也不能使整组登录 Cookie 丢失。
-    return [c for c in jar if c.name and isinstance(c.value, str) and
-            (c.domain.lstrip('.') == domain or c.domain.endswith('.' + domain))]
+        return [c for c in jar if c.name and isinstance(c.value, str) and
+                (c.domain.lstrip('.') == domain or c.domain.endswith('.' + domain))]
+    if WINDOWS and os.environ.get('SHIYING_USE_BROWSER') != '1':
+        return []
+    import browser_cookie3
+    import tempfile
+    best = []
+    best_has_auth = False
+    last_error = None
+    for path in chrome_cookie_files():
+        try:
+            with tempfile.TemporaryDirectory(prefix='shiying-ck-') as tmp:
+                local_db = Path(tmp) / 'Cookies'
+                shutil.copy2(path, local_db)
+                for suffix in ('-wal', '-shm'):
+                    wal = Path(str(path) + suffix)
+                    try:
+                        if wal.is_file():
+                            shutil.copy2(wal, Path(str(local_db) + suffix))
+                    except OSError:
+                        pass
+                jar = browser_cookie3.chrome(cookie_file=str(local_db), domain_name=domain)
+            matched = [c for c in jar if c.name and isinstance(c.value, str) and
+                       (c.domain.lstrip('.') == domain or c.domain.endswith('.' + domain))]
+            has_auth = any(c.value and c.name in ('sessionid', 'sessionid_ss', 'sid_tt', 'sid_guard') for c in matched)
+            if has_auth and any(c.value and c.name == 'msToken' for c in matched):
+                return matched
+            if has_auth and not best_has_auth:
+                best = matched
+                best_has_auth = True
+            elif matched and not best:
+                best = matched
+        except Exception as err:
+            last_error = err
+    if not best and not WINDOWS:
+        safari_fn = getattr(browser_cookie3, 'safari', None)
+        if safari_fn:
+            try:
+                jar = safari_fn(domain_name=domain)
+                best = [c for c in jar if c.name and isinstance(c.value, str) and
+                        (c.domain.lstrip('.') == domain or c.domain.endswith('.' + domain))]
+            except Exception:
+                pass
+    if best:
+        return best
+    if last_error:
+        raise last_error
+    return []
 
 def process_options(group=False):
     if WINDOWS:

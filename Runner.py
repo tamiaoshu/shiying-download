@@ -16,6 +16,7 @@ spec.loader.exec_module(engine)
 from Universal import links_from_text, download_one as download_website
 from Channels import download_one as download_channels
 from TikTok import download_one as download_tiktok
+from TikTokSeries import existing_episode
 from DramaGo import PLATFORM as DRAMAGO, download_one as download_dramago, lookup_series as lookup_dramago, parse_page as dramago_page
 from Runtime import WINDOWS, set_site_session
 from Storage import saved_output, publish, save_history
@@ -29,13 +30,29 @@ def cancel(signum, frame):
     raise KeyboardInterrupt
 
 
+def local_tiktok_result(output, url):
+    existing = existing_episode(output, url)
+    if existing:
+        return {'platform': 'TikTok短剧', 'url': url, 'status': 'success',
+                'files': [existing], 'reused': True}
+    return None
+
+
 signal.signal(signal.SIGTERM, cancel)
 
 
 def main():
     request = json.loads(sys.stdin.readline())
-    if WINDOWS:
-        set_site_session(request.get('site_session'))
+    if request.get('mode') == 'check_local_tiktok':
+        output = Path(request.get('output') or saved_output()).expanduser().resolve()
+        matches = []
+        if output.is_dir():
+            for url in dict.fromkeys(request.get('text', '').splitlines()):
+                if (result := local_tiktok_result(output, url)):
+                    matches.append(result)
+        emit('local_tiktok', matches=matches)
+        return 0
+    set_site_session(request.get('site_session'))
     if request.get('mode') == 'video_collection':
         from Collections import BrowserVideoRequired, lookup_collection
         try:
@@ -75,6 +92,22 @@ def main():
         engine.refresh_cookie()
         emit('refreshed', message='抖音登录状态已从 Chrome 更新。')
         return 0
+    if request.get('mode') == 'refresh_tiktok':
+        from Runtime import site_cookie
+        try:
+            cookies = site_cookie('tiktok.com')
+        except Exception:
+            emit('error', message='未能读取默认浏览器的 TikTok 登录状态，请检查浏览器或钥匙串授权。')
+            return 1
+        names = {c.name for c in cookies if c.value}
+        if any(k in names for k in ('sessionid', 'sessionid_ss', 'sid_tt', 'sid_guard')):
+            emit('refreshed', message='TikTok 登录状态已从默认浏览器同步。')
+            return 0
+        if any(k in names for k in ('msToken', 'ttwid')):
+            emit('refreshed', message='已从默认浏览器读取 TikTok 网页会话（当前未检测到账号登录 Cookie）。')
+            return 0
+        emit('error', message='默认浏览器中未检测到有效的 TikTok 会话，请在浏览器打开 TikTok 播放任意视频后再试。')
+        return 1
     links = links_from_text(request.get('text', ''), engine)
     if request.get('mode') == 'resolve':
         emit('resolved', links=[{'platform': p, 'url': u} for p, u in links])
@@ -102,6 +135,10 @@ def main():
     try:
         for index, (platform, url) in enumerate(links):
             emit('started', index=index, platform=platform)
+            if platform == 'TikTok短剧' and (result := local_tiktok_result(output, url)):
+                results.append(result)
+                emit('result', index=index, result=result)
+                continue
             # 隐藏的处理中目录保证同名文件、批次和不同平台相互隔离。
             with tempfile.TemporaryDirectory(prefix='.拾影-处理中-', dir=output) as tmp:
                 target = Path(tmp)

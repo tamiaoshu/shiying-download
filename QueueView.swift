@@ -201,7 +201,7 @@ private struct DownloadTaskView: View {
                 }
                 Text(row.url).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                 if row.active { ProgressView().progressViewStyle(.linear).tint(accent).frame(maxWidth: 470) }
-                Text(row.files.isEmpty || row.failed ? row.state : row.files.count > 1 ? "已保存 \(row.files.count) 个文件 · " + (row.files.first?.detail ?? "") : row.files.first?.detail ?? row.state)
+                Text(row.files.isEmpty || row.failed || row.state == "已复用本地文件" ? row.state : row.files.count > 1 ? "已保存 \(row.files.count) 个文件 · " + (row.files.first?.detail ?? "") : row.files.first?.detail ?? row.state)
                     .font(.system(size: 11)).foregroundStyle(row.failed ? Color.red : Color.secondary).lineLimit(2)
             }
             HStack(spacing: 12) {
@@ -212,9 +212,18 @@ private struct DownloadTaskView: View {
                 if row.active || !row.finished {
                     Button { model.cancel(row.id) } label: { Image(systemName: "xmark.circle") }.help("停止此任务").accessibilityLabel("停止此任务")
                 } else if row.failed || row.cancelled {
+                    if row.failed && row.platform.contains("TikTok") && row.state.contains("会话") {
+                        Button("在浏览器打开") { model.openTikTokInBrowser(targetURL: row.url) }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .font(.system(size: 11))
+                    }
                     Button { model.retry(row.id) } label: { Image(systemName: "arrow.clockwise.circle") }.help("重试下载").accessibilityLabel("重试下载")
                 }
                 Menu {
+                    if row.failed && row.platform.contains("TikTok") {
+                        Button("在默认浏览器打开此集") { model.openTikTokInBrowser(targetURL: row.url) }
+                    }
                     if row.failed || row.cancelled { Button("重试下载") { model.retry(row.id) } }
                     Button("复制来源链接") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(row.url, forType: .string) }
                     Button("从列表移除（保留文件）") { model.remove(row.id) }
@@ -566,7 +575,7 @@ private struct DownloadSettingsView: View {
     @ObservedObject var model: DownloadModel
     @Environment(\.dismiss) private var dismiss
     var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
+        VStack(alignment: .leading, spacing: 20) {
             Text("下载设置").font(.system(size: 21, weight: .semibold))
             VStack(alignment: .leading, spacing: 10) {
                 Text("统一保存位置").font(.system(size: 13, weight: .semibold))
@@ -576,17 +585,33 @@ private struct DownloadSettingsView: View {
             }
             Divider()
             VStack(alignment: .leading, spacing: 11) {
-                Toggle("自动使用 Chrome 登录状态", isOn: $model.useBrowserLogin)
+                Toggle("下载时尝试使用浏览器会话", isOn: $model.useBrowserLogin)
                     .onChange(of: model.useBrowserLogin) { _, _ in model.savePreferences() }
-                Text("用于 B站、YouTube、快手和 TikTok。请先在 Chrome 确认目标视频可以播放。")
+                Text("TikTok 网页能播放后，拾影仍需取得可用的下载会话。已保存的分集可以直接核对并复用。")
                     .font(.system(size: 12)).foregroundStyle(.secondary)
-                HStack { Button("更新抖音登录") { model.refresh() }.disabled(model.busy); Button("在 Chrome 打开抖音") { NSWorkspace.shared.open(URL(string: "https://www.douyin.com/")!) } }
+                HStack(spacing: 10) {
+                    Button("核对本地 TikTok 分集") { model.checkLocalTikTok() }
+                        .disabled(!model.rows.contains { $0.failed && !$0.active && $0.tiktokSeriesID != nil })
+                    Button("在默认浏览器打开 TikTok") { model.openTikTokInBrowser() }
+                }
+                HStack(spacing: 10) {
+                    Button("更新抖音登录") { model.refresh() }.disabled(model.busy)
+                    Button("在默认浏览器打开抖音") { NSWorkspace.shared.open(URL(string: "https://www.douyin.com/")!) }
+                }
+                HStack(spacing: 10) {
+                    Button("导入 cookies.txt…") { model.chooseCookieFile() }
+                    if !model.cookieFile.isEmpty {
+                        Text(URL(fileURLWithPath: model.cookieFile).lastPathComponent)
+                            .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                        Button("移除") { model.clearCookieFile() }.controlSize(.small)
+                    }
+                }
             }
             Divider()
             Text("红果支持分享地址和剧集编号；TikTok 支持普通作品、短剧单集及整剧。视频号仍待连接验证。")
                 .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack { Button("打开下载目录") { model.openFolder() }; Spacer(); Button("完成") { dismiss() }.keyboardShortcut(.defaultAction) }
-        }.padding(26).frame(width: 520)
+        }.padding(26).frame(width: 540)
     }
 }
 

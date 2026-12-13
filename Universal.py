@@ -127,8 +127,9 @@ class QuietLogger:
     def error(self, message): self.errors.append(str(message))
 
 
-def verify_video(path):
-    probe = subprocess.run([tool('ffprobe'), '-v', 'error', '-show_entries',
+def verify_video(path, *, local_only=False):
+    protocols = ['-protocol_whitelist', 'file'] if local_only else []
+    probe = subprocess.run([tool('ffprobe'), '-v', 'error', *protocols, '-show_entries',
                             'format=duration:stream=codec_type,width,height', '-of', 'json', str(path)],
                            capture_output=True, text=True, timeout=60, **quiet_options())
     if probe.returncode:

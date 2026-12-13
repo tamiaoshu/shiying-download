@@ -2,6 +2,7 @@
 set -eu
 cd "$(dirname "$0")"
 app='build/拾影下载.app'
+sign_identity="${SHIYING_SIGN_IDENTITY:--}"
 if [[ "${1:-}" == '--preview' ]]; then
   app='build/拾影下载预览版.app'
 fi
@@ -35,10 +36,20 @@ cp Hongguo.py "$app/Contents/Resources/Hongguo.py"
 ditto HongguoBackend "$app/Contents/Resources/HongguoBackend"
 ditto vendor "$app/Contents/Resources/vendor"
 cp download.py "$app/Contents/Resources/download.py"
-codesign --force --deep --sign - "$app"
+codesign --force --deep --sign "$sign_identity" "$app"
 if [[ "${1:-}" == '--install' ]]; then
   install_dir="${SHIYING_INSTALL_DIRECTORY:-$HOME/Applications}"
   destination="$install_dir/拾影下载.app"
+  if [[ -d "$destination" ]]; then
+    installed_requirement=$(codesign --display --requirements - "$destination" 2>/dev/null || true)
+    if [[ "$installed_requirement" == 'designated => '* ]]; then
+      # Privacy authorizations identify installed releases by their code requirement.
+      if ! codesign --verify --test-requirement "=${installed_requirement#designated => }" "$app"; then
+        print -u2 '新版的签名身份与已安装版本不同，请使用原有 SHIYING_SIGN_IDENTITY 安装。'
+        exit 1
+      fi
+    fi
+  fi
   mkdir -p "$install_dir" .backups
   stage=$(mktemp -d "$install_dir/.shiying-install.XXXXXX")
   ditto "$app" "$stage/拾影下载.app"

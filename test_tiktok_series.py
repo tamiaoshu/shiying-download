@@ -1,11 +1,14 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
+from io import StringIO
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 
+import TikTok
+import TikTokSeries
 from TikTokSeries import episode_from_text, episode_url, lookup_series, read_public_metadata, series_output_directory
 
 
@@ -13,6 +16,39 @@ SERIES = '1234567890123456789'
 
 
 class TikTokSeriesTests(unittest.TestCase):
+    def test_download_error_separates_media_session_and_browser_permission(self):
+        errors = (
+            ('cookie loaded\nerror: tiktok returned short drama metadata but no downloadable media profiles', '访问'),
+            ('tiktok requires a valid mstoken cookie for short drama playback', '会话'),
+            ('read cookies from the chrome browser: /private/example: operation not permitted', '浏览器权限'),
+        )
+        for message, expected in errors:
+            with self.subTest(expected=expected):
+                self.assertEqual(TikTok.crawler_error(message)[0], expected)
+
+    def test_reports_specific_browser_retry_failure_and_preserves_success(self):
+        missing = TikTok.crawler_error('tiktok requires a valid mstoken cookie')
+        denied = TikTok.crawler_error('read cookies from the chrome browser: operation not permitted')
+        for retry_failure in (denied, None):
+            with self.subTest(retry_failure=retry_failure), tempfile.TemporaryDirectory() as tmp:
+                folder = Path(tmp)
+                url = episode_url(SERIES, 1)
+                media = {'duration': 38.0}
+                with (patch.object(TikTok, 'WINDOWS', False),
+                      patch.object(TikTok, 'CRAWLER', Path(__file__)),
+                      patch.object(TikTok, 'cookie_header', return_value=''),
+                      patch.object(TikTok, 'run_download', side_effect=(missing, retry_failure)) as run,
+                      patch('Universal.verify_video', return_value=media) as verify):
+                    result = TikTok.download_one('TikTok短剧', url, folder, MagicMock(), engine=None)
+                    self.assertEqual(run.call_count, 2)
+                    if retry_failure:
+                        self.assertEqual((result['status'], result['error'], result['files']),
+                                         ('failed', denied[1], []))
+                        verify.assert_not_called()
+                    else:
+                        self.assertEqual((result['status'], result['files']), ('success', [media]))
+                        verify.assert_called_once_with(folder / f'TikTok短剧-{SERIES}-第1集.mp4')
+
     def test_concurrent_episodes_share_one_directory_and_retry_reuses_it(self):
         with tempfile.TemporaryDirectory() as temp, ThreadPoolExecutor(max_workers=3) as pool:
             root = Path(temp)
@@ -38,6 +74,128 @@ class TikTokSeriesTests(unittest.TestCase):
                      f'{episode_url(SERIES, 1)} {episode_url(SERIES, 2)}'):
             with self.subTest(text=text), self.assertRaisesRegex(ValueError, '请粘贴一个'):
                 episode_from_text(text)
+
+    def test_reuses_exact_episode_from_local_series_without_network(self):
+        url = episode_url(SERIES, 5)
+        filenames = ('第05集.mp4', '第5集.mp4', f'TikTok短剧-{SERIES}-第5集.mp4')
+        for name in filenames:
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
+                output = Path(tmp).resolve()
+                series = output / f'之前保存的剧名 [{SERIES}]'
+                series.mkdir()
+                path = series / name
+                path.write_bytes(b'local video')
+                media = {'path': str(path), 'duration': 38.0}
+                with (patch('TikTokSeries.verify_video', return_value=media) as verify,
+                      patch('TikTokSeries.resolve_short_link') as resolve,
+                      patch('TikTokSeries.urlopen') as network,
+                      patch('TikTokSeries.cookie_header') as session):
+                    self.assertEqual(TikTokSeries.existing_episode(output, url), media)
+                    verify.assert_called_once_with(path, local_only=True)
+                    resolve.assert_not_called()
+                    network.assert_not_called()
+                    session.assert_not_called()
+
+    def test_foreign_or_missing_episode_and_corrupt_media_are_not_reused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp).resolve()
+            other_series = output / '另一部剧 [42]'
+            other_series.mkdir()
+            (other_series / '第05集.mp4').write_bytes(b'another episode')
+            series = output / f'本剧 [{SERIES}]'
+            series.mkdir()
+            wrong_episode = series / '第06集.mp4'
+            wrong_episode.write_bytes(b'wrong episode')
+            with (patch('TikTokSeries.verify_video', side_effect=ValueError('文件损坏')) as verify,
+                  patch('TikTokSeries.resolve_short_link') as resolve):
+                self.assertIsNone(TikTokSeries.existing_episode(output, episode_url(SERIES, 5)))
+                self.assertIsNone(TikTokSeries.existing_episode(output, 'https://tiktok.com.example/shortdrama/episode/42/5'))
+                self.assertIsNone(TikTokSeries.existing_episode(output, 'https://vm.tiktok.com/Example/'))
+                verify.assert_not_called()
+                resolve.assert_not_called()
+
+                corrupt = series / '第05集.mp4'
+                corrupt.write_bytes(b'broken mp4')
+                self.assertIsNone(TikTokSeries.existing_episode(output, episode_url(SERIES, 5)))
+                verify.assert_called_once_with(corrupt, local_only=True)
+                self.assertEqual(corrupt.read_bytes(), b'broken mp4')
+
+    def test_symlinked_series_and_episode_are_not_reused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            output = root / '下载'
+            output.mkdir()
+            foreign = root / '外部'
+            foreign.mkdir()
+            episode = foreign / '第05集.mp4'
+            episode.write_bytes(b'foreign video')
+            symlink = output / f'链接目录 [{SERIES}]'
+            series = output / f'真正目录 [{SERIES}]'
+            series.mkdir()
+            try:
+                symlink.symlink_to(foreign, target_is_directory=True)
+                (series / episode.name).symlink_to(episode)
+            except OSError:
+                self.skipTest('无法在当前环境创建符号链接')
+            with patch('TikTokSeries.verify_video') as verify:
+                self.assertIsNone(TikTokSeries.existing_episode(output, episode_url(SERIES, 5)))
+                verify.assert_not_called()
+
+    def test_runner_reuses_existing_episode_without_downloading_or_republishing(self):
+        import Runner
+
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp).resolve()
+            series = output / f'之前保存的剧名 [{SERIES}]'
+            series.mkdir()
+            path = series / '第05集.mp4'
+            path.write_bytes(b'local video')
+            request = {'mode': 'download', 'text': episode_url(SERIES, 5),
+                       'output': str(output), 'series_title': '新剧名'}
+            media = {'path': str(path), 'duration': 38.0}
+            with (patch('sys.stdin', StringIO(json.dumps(request))),
+                  patch.object(Runner, 'emit') as emit,
+                  patch.object(Runner, 'save_history', return_value='test-history') as history,
+                  patch.object(Runner, 'download_tiktok', side_effect=AssertionError('禁止网络下载')) as download,
+                  patch.object(Runner, 'publish', side_effect=AssertionError('不能改动现有文件')) as publish,
+                  patch('TikTokSeries.verify_video', return_value=media)):
+                self.assertEqual(Runner.main(), 0)
+                download.assert_not_called()
+                publish.assert_not_called()
+                payloads = [call.kwargs['result'] for call in emit.call_args_list if call.args == ('result',)]
+                self.assertEqual(len(payloads), 1)
+                self.assertEqual(payloads[0]['status'], 'success')
+                self.assertIs(payloads[0]['reused'], True)
+                self.assertEqual(payloads[0]['files'], [media])
+                history.assert_called_once()
+            self.assertEqual(list(series.iterdir()), [path])
+            self.assertEqual(path.read_bytes(), b'local video')
+
+    def test_runner_checks_only_local_files_for_failed_episodes(self):
+        import Runner
+
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp).resolve()
+            series = output / f'旧剧名 [{SERIES}]'
+            series.mkdir()
+            path = series / '第05集.mp4'
+            path.write_bytes(b'local video')
+            url = episode_url(SERIES, 5)
+            media = {'path': str(path), 'duration': 38.0}
+            request = {'mode': 'check_local_tiktok', 'output': str(output),
+                       'text': '\n'.join([url, episode_url(SERIES, 6), url])}
+            with (patch('sys.stdin', StringIO(json.dumps(request))),
+                  patch.object(Runner, 'emit') as emit,
+                  patch.object(Runner, 'set_site_session', side_effect=AssertionError('本地核对不使用会话')),
+                  patch.object(Runner, 'download_tiktok', side_effect=AssertionError('禁止网络下载')),
+                  patch.object(Runner, 'save_history', side_effect=AssertionError('本地核对不写下载历史')),
+                  patch('TikTokSeries.verify_video', return_value=media) as verify):
+                self.assertEqual(Runner.main(), 0)
+                emit.assert_called_once_with('local_tiktok', matches=[
+                    {'platform': 'TikTok短剧', 'url': url, 'status': 'success',
+                     'files': [media], 'reused': True},
+                ])
+                verify.assert_called_once_with(path, local_only=True)
 
     def test_verified_count_and_preexisting_download_route(self):
         from Universal import links_from_text

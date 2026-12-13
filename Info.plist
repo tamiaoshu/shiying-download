@@ -30,5 +30,7 @@
 	<true/>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>NSAppDataUsageDescription</key>
+	<string>启用浏览器会话时，拾影请求读取浏览器中的对应平台会话以下载你选择的视频。</string>
 </dict>
 </plist>

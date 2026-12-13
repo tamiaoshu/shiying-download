@@ -41,12 +41,19 @@ def cookie_header():
 def crawler_error(message):
     if re.search(r'\b(?:http(?: status)?|status|code)[: =]+429\b', message):
         return '限流', 'TikTok 或代理线路返回了限流，请稍后重试。'
-    if any(word in message for word in ('cookie', 'mstoken', 'login', 'empty signed response')):
-        guidance = ('请在下载设置同步 TikTok 浏览器登录，确认该集能完整播放，再重试。' if WINDOWS else
-                    '请在 Chrome 打开该单集并确认能够播放，再重试。')
-        return '会话', 'TikTok 需要有效网页会话。' + guidance
-    if any(word in message for word in ('no episode', 'no downloadable', 'status 102', 'private', 'not found')):
+    if 'read cookies from' in message and any(
+        reason in message for reason in ('operation not permitted', 'permission denied', 'access is denied')
+    ):
+        return '浏览器权限', '拾影无法读取浏览器会话，系统拒绝了访问。'
+    if any(word in message for word in ('no episode', 'no downloadable', 'status 102',
+                                         'is private', 'private video', 'private account',
+                                         'episode not found', 'video not found', 'item not found')):
         return '访问', 'TikTok 没有返回可下载的单集，请确认该集可播放且当前账号有访问权限。'
+    if any(word in message for word in ('requires a valid mstoken', 'empty signed response',
+                                         'no tiktok cookies found', 'login required', 'requires login')):
+        guidance = ('请在下载设置同步 TikTok 浏览器登录，确认该集能完整播放，再重试。' if WINDOWS else
+                    '请检查下载设置中的浏览器会话选项。')
+        return '会话', 'TikTok 需要有效网页会话。' + guidance
     if (any(word in message for word in ('unexpected eof', ': eof', 'connection reset', 'connection refused', 'tls handshake timeout'))
             or re.search(r'\bhttp(?: status)?[: =]+50[234]\b', message)):
         return '连接', 'TikTok 连接中断，请检查线路后重试。'
@@ -128,6 +135,13 @@ def download_one(platform, url, output, callback, *, engine, use_browser=True):
                 target.unlink(missing_ok=True)
                 time.sleep(2)
                 failure = run_download(args, root, target, callback)
+            if not WINDOWS and use_browser and not cookie and failure and failure[0] == '会话':
+                callback('stage', message='正在直接从默认浏览器同步 TikTok 会话…')
+                target.unlink(missing_ok=True)
+                direct_args = [str(CRAWLER), '-output', str(target), '-cookies-from-browser', 'chrome', url]
+                retry_failure = run_download(direct_args, root, target, callback)
+                if retry_failure is None or retry_failure[0] != '失败':
+                    failure = retry_failure
             if failure:
                 result['error'] = failure[1]
                 if failure[0] == '限流':
