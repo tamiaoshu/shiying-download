@@ -26,6 +26,62 @@ class TikTokSeriesTests(unittest.TestCase):
             with self.subTest(expected=expected):
                 self.assertEqual(TikTok.crawler_error(message)[0], expected)
 
+    def test_windows_crawler_shares_directory_proxy_and_respects_exclusions(self):
+        url = episode_url(SERIES, 13)
+        local_proxy = 'http://127.0.0.1:7890'
+        with (patch.object(TikTok, 'WINDOWS', True),
+              patch.dict(TikTok.os.environ, {}, clear=True),
+              patch.object(TikTok, 'getproxies', return_value={'https': local_proxy}) as routes,
+              patch.object(TikTok, 'proxy_bypass', return_value=False) as bypass):
+            self.assertEqual(TikTok.crawler_environment(url)['HTTPS_PROXY'], local_proxy)
+            self.assertNotIn('HTTPS_PROXY', TikTok.os.environ)
+            bypass.assert_called_with('www.tiktok.com')
+            bypass.return_value = True
+            self.assertNotIn('HTTPS_PROXY', TikTok.crawler_environment(url))
+            bypass.return_value = False
+            for invalid in ('file:///temp', 'http://example.com:abc', 'http://user@localhost:80', ''):
+                routes.return_value = {'https': invalid}
+                self.assertNotIn('HTTPS_PROXY', TikTok.crawler_environment(url))
+            routes.return_value = {'https': local_proxy}
+            with patch.dict(TikTok.os.environ, {'HTTPS_PROXY': 'http://localhost:8181'}):
+                self.assertEqual(TikTok.crawler_environment(url)['HTTPS_PROXY'], 'http://localhost:8181')
+            with patch.object(TikTok, 'WINDOWS', False):
+                self.assertNotIn('HTTPS_PROXY', TikTok.crawler_environment(url))
+
+    def test_tiktok_failure_stage_and_user_safe_message(self):
+        samples = [
+            ('fetch Short Drama episode: proxyconnect tcp: connectex: actively refused it.', '代理', '分集信息'),
+            ('resolve Short Drama playback metadata: HTTP 403 Forbidden', '拒绝', '播放信息'),
+            ('all TikTok media URLs failed: download video: HTTP 403 Forbidden', '拒绝', '视频传输'),
+            ('resolve Short Drama playback metadata: TikTok item detail returned status 10000', '响应', '10000'),
+            ('fetch Short Drama episode: tcp: connectex: timeout', '连接', '分集信息'),
+            ('lookup test: no such host', '域名', 'DNS'),
+            ('resolve Short Drama playback metadata: invalid character', '响应', '播放信息'),
+            ('refuse disallowed media URL', '地址', '视频地址'),
+            ('create temporary download: Access is denied.', '写入', '保存目录'),
+            ('error: HTTP 429 Too Many Requests', '限流', '限流'),
+            ('tls: failed to verify certificate: x509: certificate expired', '证书', '证书'),
+        ]
+        for msg, expected, hint in samples:
+            with self.subTest(message=msg):
+                code, suggestion = TikTok.crawler_error(msg + ' https://test.invalid/?code=429&private=abc')
+                self.assertEqual(code, expected)
+                self.assertIn(hint, suggestion)
+                self.assertNotIn('test.invalid', suggestion)
+                self.assertNotIn('private', suggestion)
+
+    def test_windows_proxy_failure_does_not_trigger_browser_access_or_fake_success(self):
+        with (tempfile.TemporaryDirectory() as tmp, patch.object(TikTok, 'WINDOWS', True),
+              patch.object(TikTok, 'CRAWLER', Path(__file__)),
+              patch.object(TikTok, 'run_download', return_value=('代理', '代理连接失败')) as run,
+              patch.object(TikTok, 'cookie_header') as session):
+            result = TikTok.download_one('TikTok短剧', episode_url(SERIES, 13), Path(tmp),
+                                         MagicMock(), engine=None, use_browser=False)
+            self.assertEqual(result['error_code'], 'tiktok_blocked')
+            self.assertEqual(result['files'], [])
+            self.assertEqual(run.call_count, 1)
+            session.assert_not_called()
+
     def test_reports_specific_browser_retry_failure_and_preserves_success(self):
         missing = TikTok.crawler_error('tiktok requires a valid mstoken cookie')
         denied = TikTok.crawler_error('read cookies from the chrome browser: operation not permitted')

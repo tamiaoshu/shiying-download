@@ -133,7 +133,9 @@ class BrowserSync {
    this.sessions.set(pending.domain,{expires:Date.now()+sessionLifetime,cookies});
    finish(response,200,{ok:true});
    this.close();
-   this.onStatus(sites[pending.domain]+'已同步，可以重试。');
+   this.onStatus(pending.domain==='tiktok.com'
+    ?'TikTok 登录已同步。尚未验证分集下载，请先重试一集。'
+    :sites[pending.domain]+'已同步，可以重试。');
   }catch{
    if(!response.headersSent)finish(response,400,{ok:false,reason:'invalid'});
   }

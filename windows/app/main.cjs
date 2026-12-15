@@ -18,8 +18,13 @@ const configFile=path.join(support,'preferences.json'),queueFile=path.join(suppo
 function read(file,fallback){try{return JSON.parse(fs.readFileSync(file,'utf8'));}catch{return fallback;}}
 let preferences={outputDirectory:path.join(app.getPath('downloads'),'拾影下载'),useBrowser:false,cookieFile:'',...read(configFile,{})};
 let rows=read(queueFile,[]).map(r=>({...r,active:false,state:r.finished?r.state:'等待下载'}));
-let paused=false,win,resolving=0,notice='',closing=false;
+// 旧版本没有保存暂停状态。升级时遇到失败和待下载并存的短剧，先等用户恢复。
+const failedDramaIDs=new Set(rows.filter(r=>r.failed).map(tiktokSeriesID).filter(Boolean));
+const interruptedDrama=rows.some(r=>!r.finished&&failedDramaIDs.has(tiktokSeriesID(r)));
+let paused=(preferences.queuePaused??interruptedDrama)&&rows.some(r=>!r.finished);
+let win,resolving=0,notice='',closing=false;
 const tiktokParallelLimit=3;
+let verifiedDrama=null;
 const active=new Map();
 const workers=new Set();
 const collectionPreviews=new Map();
@@ -27,7 +32,7 @@ let browserSyncStatus='';
 const browserSync=new BrowserSync(support,message=>{browserSyncStatus=message;update();});
 const browserFiles=path.join(__dirname,'..','browser-link');
 function atomic(file,value){const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(value,null,2),{mode:0o600});fs.renameSync(tmp,file);}
-function save(){atomic(configFile,preferences);atomic(queueFile,rows);}
+function save(){preferences.queuePaused=paused;atomic(configFile,preferences);atomic(queueFile,rows);}
 function history(){
  const folder=path.join(support,'History');let result=[];
  try{for(const name of fs.readdirSync(folder).filter(n=>n.endsWith('.json')).sort().reverse().slice(0,300)){
@@ -48,12 +53,23 @@ function worker(request,onEvent){
  if(preferences.cookieFile)env.SHIYING_COOKIE_FILE=preferences.cookieFile;
  const child=spawn(path.join(runtime,'python','python.exe'),['-u',path.join(runtime,'backend','WindowsRunner.py')],{env,windowsHide:true,stdio:['pipe','pipe','ignore']});
  const item={child,cancel,cancelled:false};workers.add(item);
- let pending='';child.stdout.setEncoding('utf8');child.stdout.on('data',data=>{pending+=data;let end;while((end=pending.indexOf('\n'))>=0){const line=pending.slice(0,end);pending=pending.slice(end+1);try{onEvent(JSON.parse(line));}catch{}}});
+ let sessionSource='';
+ let pending='';child.stdout.setEncoding('utf8');child.stdout.on('data',data=>{pending+=data;let end;while((end=pending.indexOf('\n'))>=0){const line=pending.slice(0,end);pending=pending.slice(end+1);try{
+   const event=JSON.parse(line);
+   if(event.event==='result'&&event.result?.platform==='TikTok短剧'&&event.result.status==='failed'&&sessionSource){
+    event.result.error='【'+sessionSource+'】'+(event.result.error||'下载未完成');
+   }
+   onEvent(event);
+  }catch{}}});
  child.stdin.on('error',()=>{});
  const domain=siteForRequest(request),useBrowser=preferences.useBrowser||!!preferences.cookieFile;
  const externalCookies=browserSync.get(domain);
  const cookiesForTask=externalCookies.length?Promise.resolve(externalCookies):readSiteCookies(domain);
  void cookiesForTask.catch(()=>[]).then(cookies=>{
+  if(domain==='tiktok.com'&&request.mode==='download'){
+   sessionSource=externalCookies.length?'扩展同步':cookies.length?'应用内登录':
+    preferences.cookieFile?'导入文件':preferences.useBrowser?'浏览器模式':'未同步';
+  }
   child.stdin.end(JSON.stringify({...request,site_session:cookies.length?{domain,cookies}:undefined,
    use_browser:(useBrowser||cookies.length>0)?'true':'false'})+'\n');
  });
@@ -70,6 +86,12 @@ async function enqueue(text,seriesTitle){
  const queued=new Set(rows.filter(r=>!r.finished).map(r=>r.url));
  let added=0;for(const item of links){if(queued.has(item.url))continue;
  queued.add(item.url);
+ if(typeof seriesTitle==='string'&&item.platform==='TikTok短剧'){
+  const previous=rows.findLast(r=>r.url===item.url&&r.platform===item.platform&&!r.collectionKey);
+  if(previous&&(previous.failed||previous.cancelled)&&!previous.active){
+   previous.seriesTitle=seriesTitle;resetForRetry(previous);added++;continue;
+  }
+ }
  rows.push({id:randomUUID(),platform:item.platform,url:item.url,state:'等待下载',active:false,finished:false,failed:false,cancelled:false,files:[],
   seriesTitle:['TikTok短剧','DramaGo 短剧'].includes(item.platform)?seriesTitle:undefined});added++;}
  notice=added?'': '链接已经在队列里。';save();update();runNext();
@@ -164,6 +186,8 @@ function runNext(){
   if(!row)return;
   const seriesID=shortDramaSeriesKey(row), current=active.values().next().value;
   if(current&&(!seriesID||current.seriesID!==seriesID||current.seriesTitle===undefined))return;
+  // 新剧先实际下载一集；本地复用成功不能证明播放请求可用。
+  if(current&&tiktokSeriesID(row)&&verifiedDrama!==seriesID)return;
   const seriesTitle=row.collectionKey?row.seriesTitle:current?current.seriesTitle:seriesOutputTitle(seriesID);
   startDownload(row,seriesID,seriesTitle);
  }
@@ -178,13 +202,15 @@ async function startDownload(row,seriesID,seriesTitle){
   if(event.event==='progress'){row.bytes=event.downloaded;row.speed=event.speed;row.state='正在下载';}
   if(event.event==='result'){
    row.files=event.result.files||[];row.cancelled=event.result.status==='cancelled';row.failed=event.result.status!=='success'&&!row.cancelled;row.finished=true;row.state=row.cancelled?'已停止':row.failed?(event.result.error||'下载未完成，可重试'):event.result.reused?'已复用本地文件':'下载完成';
+   if(tiktokSeriesID(row)&&!event.result.reused){
+    verifiedDrama=event.result.status==='success'?seriesID:null;
+   }
    if(row.failed&&event.result.error_code==='rate_limited'){paused=true;notice='片源限流，队列已暂停。';}
-   if(row.failed&&event.result.error_code==='session_required'&&seriesID){
-    for(const pending of rows){
-     if(!pending.active&&!pending.finished&&shortDramaSeriesKey(pending)===seriesID){
-      Object.assign(pending,{finished:true,failed:true,state:'等待 TikTok 登录，请登录后重试本剧。'});
-     }
-    }
+   if(row.failed&&seriesID&&['session_required','tiktok_blocked'].includes(event.result.error_code)
+      &&rows.some(r=>!r.active&&!r.finished&&shortDramaSeriesKey(r)===seriesID)){
+    // 只标记实际失败的分集。未开始的任务保留等待状态，避免整剧重复报错。
+    paused=true;
+    notice='队列已暂停 · 解决提示的问题后，可先单独重试一集。';
    }
    save();
   }
@@ -195,7 +221,9 @@ async function startDownload(row,seriesID,seriesTitle){
  active.delete(row.id);
  if(closing)return;
  if(!row.finished){row.failed=true;row.finished=true;row.state='下载组件意外结束，请重试。';}
- row.active=false;save();update();runNext();
+ row.active=false;
+ if(paused&&!active.size&&!rows.some(r=>!r.finished)){paused=false;notice='';}
+ save();update();runNext();
 }
 function checkedRow(id){return rows.find(r=>r.id===id);}
 function resetForRetry(row){
@@ -219,6 +247,7 @@ async function action(type,value){
  }break;
  case 'beginBrowserSync':if(value==='douyin.com'||value==='tiktok.com'){
   try{
+   if(value==='tiktok.com')verifiedDrama=null;
    await registerBrowserHost(path.join(browserFiles,'host','host.json'));
    await browserSync.begin(value);
    const episode=value==='tiktok.com'?rows.findLast(row=>row.failed&&row.platform==='TikTok短剧'):null;
@@ -232,11 +261,23 @@ async function action(type,value){
  }break;
  case 'openBrowserExtension':await shell.openPath(path.join(browserFiles,'extension'));break;
  case 'forgetBrowserSync':
-  browserSync.forget();browserSyncStatus='本次同步的浏览器登录已清除。';update();break;
+  verifiedDrama=null;browserSync.forget();browserSyncStatus='本次同步的浏览器登录已清除。';update();break;
  case 'paste':await enqueue(clipboard.readText());break;
- case 'pause':paused=!paused;update();runNext();break;
+ case 'pause':paused=!paused;notice='';save();update();runNext();break;
  case 'stop':{const row=checkedRow(value);if(!row||row.finished)return;row.cancelled=true;row.finished=true;row.state='已停止';active.get(row.id)?.job.stop();save();update();runNext();break;}
- case 'retry':{const row=checkedRow(value);if(row&&!row.active){resetForRetry(row);save();update();runNext();}break;}
+ case 'retry':{
+  const row=checkedRow(value);
+  if(!row||row.active||!(row.failed||row.cancelled))break;
+  if(paused&&tiktokSeriesID(row)){
+   if(active.size){notice='请等当前任务结束后再单独重试。';update();break;}
+   const key=shortDramaSeriesKey(row);
+   resetForRetry(row);
+   // 仅运行用户点选的分集，保持其余队列暂停。
+   void startDownload(row,key,seriesOutputTitle(key));
+   break;
+  }
+  resetForRetry(row);save();update();runNext();break;
+ }
  case 'retrySeriesFailed':{
   if(typeof value!=='string')break;
   const queued=new Set(rows.filter(row=>(!row.finished||row.active)&&groupedWork(row)?.key===value).map(row=>row.url));
@@ -245,6 +286,7 @@ async function action(type,value){
     resetForRetry(row);queued.add(row.url);
    }
   }
+  if(paused)notice='已加入重试队列，点击左下角继续按钮开始下载。';
   save();update();runNext();break;
  }
  case 'remove':active.get(value)?.job.stop();rows=rows.filter(r=>r.id!==value);save();update();runNext();break;

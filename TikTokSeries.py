@@ -11,7 +11,7 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 from Runtime import process_options
-from TikTok import CRAWLER, cookie_header, resolve_short_link
+from TikTok import CRAWLER, cookie_header, crawler_environment, resolve_short_link
 from Universal import URL_PATTERN, verify_video
 
 
@@ -217,9 +217,10 @@ def lookup_crawler_metadata(series_id, episode, *, use_browser):
 
 
 def read_metadata(args, temp, series_id, episode):
+    url = episode_url(series_id, episode)
     try:
         result = subprocess.run(
-            [*args, episode_url(series_id, episode)], stdin=subprocess.DEVNULL,
+            [*args, url], stdin=subprocess.DEVNULL, env=crawler_environment(url),
             cwd=temp, capture_output=True, timeout=18, **process_options(),
         )
     except subprocess.TimeoutExpired:

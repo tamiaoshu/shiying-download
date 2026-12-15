@@ -1,10 +1,10 @@
 # 拾影下载 Windows 版
 
-适用于 Windows 10/11 x64。当前版本 2.1.10。Mac 版继续使用原生界面。
+适用于 Windows 10/11 x64。预览版本 2.1.11。Mac 版继续使用原生界面。
 
 ## 使用
 
-下载并运行 [安装程序](https://github.com/tamiaoshu/shiying-download/releases/download/windows-v2.1.10/ShiyingDownload-2.1.10-Windows-x64-Setup.exe)，按提示安装后打开桌面快捷方式。也可完整解压 [免安装 ZIP](https://github.com/tamiaoshu/shiying-download/releases/download/windows-v2.1.10/ShiyingDownload-2.1.10-Windows-x64-Portable.zip)，在解压目录中双击 ShiyingDownload.exe。安装程序未做发布者签名，可用发布页的 SHA-256 文件核对安装包。
+下载并运行 [安装程序](https://github.com/tamiaoshu/shiying-download/releases/download/windows-v2.1.11/ShiyingDownload-2.1.11-Windows-x64-Setup.exe)，按提示安装后打开桌面快捷方式。也可完整解压 [免安装 ZIP](https://github.com/tamiaoshu/shiying-download/releases/download/windows-v2.1.11/ShiyingDownload-2.1.11-Windows-x64-Portable.zip)，在解压目录中双击 ShiyingDownload.exe。安装程序未做发布者签名，可用发布页的 SHA-256 文件核对安装包。
 
 粘贴或拖入作品网址即可加入队列。Ctrl+N添加多个分享链接，Ctrl+Shift+V粘贴并下载。红果可在添加窗口输入剧集编号，默认只下指定单集，勾选全部剧集才下整剧。
 
@@ -17,6 +17,12 @@
 下载 TikTok 或 DramaGo 整剧时，在添加窗口切换到「短剧整剧」，粘贴任意一集的链接。点击「下载 … 集」后，同一部剧在主列表只占一行。点开可按集号查看、播放、重试分集，也可以重试这一部剧的失败分集。同剧最多同时下载 3 集，成片统一保存到「剧名 [剧集 ID]」文件夹。重试 TikTok 短剧时，会先检查下载目录，复用验证通过的同剧同集视频。
 
 也可输入剧名或关键词并点击「搜剧名」。搜索使用本机队列记录、红果云搬的双语公开目录和 APIShort 的 PineDrama 目录。在线目录只用于查剧名和剧集 ID，点选结果后由 TikTok 校验分集链接与总集数。搜不到时仍可粘贴分集链接。
+
+## TikTok 短剧下载排查
+
+「同步成功」表示拾影已收到当前浏览器的登录状态。每一集是否可下载，还要等播放信息和视频文件请求完成。使用 VPN 或 TUN 时不需要另配系统代理。若 Windows 已设置手动 HTTPS 代理，短剧组件会沿用系统代理和对应站点的直连例外。
+
+首次下载一部 TikTok 短剧时，先验证一集，再并行处理同剧其他分集。遇到会话或连接异常时，保留未开始的任务并暂停。暂停时点某集右侧的重试按钮只重试该集，成功后点左下角的继续按钮恢复队列。若提示仍失败，可将鼠标悬停在错误信息上查看完整文字。反馈时只需提供分集号和提示文字，无需提供浏览器登录信息。
 
 ## 本机登录
 

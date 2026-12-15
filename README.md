@@ -9,6 +9,8 @@
 | macOS 14 及以上 · Apple 芯片 | [2.0.9 DMG](https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.9/ShiyingDownload-2.0.9-macOS-arm64.dmg) | [ZIP](https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.9/ShiyingDownload-2.0.9-macOS-arm64.zip) · [说明和校验值](https://github.com/tamiaoshu/shiying-download/releases/tag/macos-v2.0.9) |
 | Windows 10/11 · x64 | [2.1.10 安装程序](https://github.com/tamiaoshu/shiying-download/releases/download/windows-v2.1.10/ShiyingDownload-2.1.10-Windows-x64-Setup.exe) | [免安装 ZIP](https://github.com/tamiaoshu/shiying-download/releases/download/windows-v2.1.10/ShiyingDownload-2.1.10-Windows-x64-Portable.zip) · [扩展和校验值](https://github.com/tamiaoshu/shiying-download/releases/tag/windows-v2.1.10) |
 
+遇到 TikTok 短剧网页能播放、Windows 下载失败时，可试用 [Windows 2.1.11 预览版](https://github.com/tamiaoshu/shiying-download/releases/tag/windows-v2.1.11)。暂停队列后可单独重试一集并检查具体错误。上表保留正式版下载入口。
+
 升级前先退出拾影。Mac 请将应用拖到「应用程序」或替换原位置的旧版。Mac 包使用固定本地签名，未经 Apple 公证。Windows 安装程序未做发布者签名。请在发布页核对 SHA-256。
 
 Mac 发布包内含 Python、Node.js、FFmpeg、FFprobe 和 TikTok 短剧组件。使用抖音或快手等功能仍需对应的 DouK 或 wx_channels_download 组件。若需要借用 Chrome 会话，请在「系统设置 → 隐私与安全性 → 文件与文件夹 → 拾影下载」检查 Google Chrome 授权。Windows 可在下载设置中同步 Chrome 或 Edge 登录，见 [Windows 使用说明](windows/README.md)。

@@ -21,6 +21,13 @@ function seriesUnit(rows) {
  return rows[0]?.collectionKey ? '个作品' : '集';
 }
 
+// 旧版允许重复加入同一集。保留每次记录，集数只按分集编号统计。
+function seriesCount(rows) {
+ if (rows[0]?.collectionKey) return rows.length + ' 个作品';
+ const count = new Set(rows.map(row => shortDramaEpisode(row)?.number)).size;
+ return count + ' 集' + (count < rows.length ? '（' + rows.length + ' 条记录）' : '');
+}
+
 function groupDownloadRows(rows) {
  const groups = new Map();
  for (const row of rows) {
@@ -62,4 +69,4 @@ function seriesStatus(rows) {
  return counts.flatMap((count, index) => count ? [count + ' ' + seriesUnit(rows) + labels[index]] : []).join(' · ');
 }
 
-if (typeof module !== 'undefined') module.exports = { shortDramaEpisode, groupedWork, groupDownloadRows, orderedEpisodes, seriesStatus };
+if (typeof module !== 'undefined') module.exports = { shortDramaEpisode, groupedWork, groupDownloadRows, orderedEpisodes, seriesStatus, seriesCount };

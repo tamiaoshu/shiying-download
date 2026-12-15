@@ -39,3 +39,13 @@ test('作品合集按目录顺序显示，与同地址的普通视频各自保�
  assert.equal(seriesStatus(entries[0].episodes),'1 个作品已完成 · 1 个作品等待');
  assert.equal(groupDownloadRows([first])[0].key,collectionKey);
 });
+
+test('旧版重复加入的分集保留全部记录，集数按编号去重',()=>{
+ const {seriesCount}=require('../app/series.js');
+ const rows=Array.from({length:56},(_,i)=>({platform:'TikTok短剧',url:'https://www.tiktok.com/shortdrama/episode/123/'+(i+1)}));
+ const repeated=rows.slice(0,12).map(row=>({...row,finished:true,failed:true})).concat(rows);
+ assert.equal(seriesCount(rows),'56 集');
+ assert.equal(seriesCount(repeated),'56 集（68 条记录）');
+ assert.equal(orderedEpisodes(repeated,'TikTok-123').length,68);
+ assert.equal(seriesCount([{collectionKey:'sample'},{collectionKey:'sample'}]),'2 个作品');
+});

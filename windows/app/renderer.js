@@ -22,13 +22,14 @@ function item(row,isHistory=false,episodeView=false){
  node.querySelector('.source').textContent=source(row);node.querySelector('.detail').textContent=isHistory||file&&!row.failed?detail(file)+(row.files?.length>1?' · '+row.files.length+' 个文件':''):row.state;
  if(row.active&&row.bytes)node.querySelector('.detail').textContent='正在下载 · '+bytes(row.bytes)+(row.speed?' · '+bytes(row.speed)+'/秒':'');
  node.querySelector('.detail').classList.toggle('failed',!!row.failed);
+ if(row.failed)node.querySelector('.detail').title=row.state;
  node.querySelector('.progress').hidden=!row.active;node.querySelector('.success').hidden=isHistory||!row.finished||row.failed||row.cancelled;
  if(file?.thumbnail){const img=document.createElement('img');img.alt='视频预览';node.querySelector('.preview').append(img);img.src=new URL('file:///'+file.thumbnail.replace(/\\/g,'/')).href;img.hidden=false;node.querySelector('.preview>svg').remove();img.onerror=()=>{img.hidden=true;};}
  const actions=node.querySelector('.task-actions');
  if(file){actions.append(button('play','播放视频',()=>call('play',file.path)),button('folder','显示文件',()=>call('reveal',file.path)));}
  if(!isHistory){
   if(!row.finished||row.active)actions.append(button('close','停止此任务',()=>call('stop',row.id)));
-  else if(row.failed||row.cancelled)actions.append(button('retry','重试下载',()=>call('retry',row.id)));
+  else if(row.failed||row.cancelled)actions.append(button('retry',state.paused&&row.platform==='TikTok短剧'?'仅重试本集，其他任务保持暂停':'重试下载',()=>call('retry',row.id)));
  }
  return node;
 }
@@ -43,7 +44,7 @@ function seriesItem(entry){
  chevron.setAttribute('aria-hidden','true');
  const label=document.createElement('span'),title=document.createElement('strong'),status=document.createElement('small');
  title.textContent=entry.title;
- status.textContent=entry.episodes.length+' '+seriesUnit(entry.episodes)+' · '+seriesStatus(entry.episodes);
+ status.textContent=seriesCount(entry.episodes)+' · '+seriesStatus(entry.episodes);
  label.append(title,status);
  open.append(folder,label,chevron);
  open.onclick=()=>{
@@ -65,7 +66,7 @@ function renderRows(){
  if(openedSeries){
   const episodes=orderedEpisodes(state.rows,openedSeries.key);
   $('opened-series-title').textContent=openedSeries.title;
-  $('opened-series-count').textContent=episodes.length+' '+seriesUnit(episodes);
+  $('opened-series-count').textContent=seriesCount(episodes);
   $('retry-series-failed').textContent=episodes[0]?.collectionKey?'重试失败作品':'重试失败分集';
   $('retry-series-failed').hidden=!episodes.some(row=>row.failed&&!row.active);
   shown=episodes.map(row=>item(row,false,true));
