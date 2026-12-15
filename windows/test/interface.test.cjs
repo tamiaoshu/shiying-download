@@ -82,3 +82,33 @@ test('旧版重复加入的分集保留全部记录，集数按编号去重',()=
  assert.equal(orderedEpisodes(repeated,'TikTok-123').length,68);
  assert.equal(seriesCount([{collectionKey:'sample'},{collectionKey:'sample'}]),'2 个作品');
 });
+
+test('新平台按目录集号分组和选集，配音版本与同名剧分开',()=>{
+ const {selectedSeriesLinks,shortDramaEpisode}=require('../app/series.js');
+ const rows=[];
+ for(const source of ['DramaBox','GoodShort','ShortMax']){
+  const links=Array.from({length:61},(_,i)=>'https://example.org/episode/'+(i+2)+'-'+(i+100));
+  const preview={source,links};
+  assert.deepEqual(selectedSeriesLinks(preview,''),links);
+  assert.deepEqual(selectedSeriesLinks(preview,'60'),[links[59]]);
+  assert.deepEqual(selectedSeriesLinks(preview,'60 至 61'),links.slice(59));
+  for(const invalid of ['60-59','0','60-62','3.5'])assert.equal(selectedSeriesLinks(preview,invalid),null);
+  for(const n of [60,2])rows.push({platform:source+' 短剧',url:links[n-1],dramaKey:source+'-123',dramaNumber:n});
+ }
+ rows.push({...rows[0],dramaKey:'DramaBox-456'});
+ assert.equal(groupDownloadRows(rows).length,4);
+ assert.deepEqual(orderedEpisodes(rows,'GoodShort-123').map(r=>shortDramaEpisode(r).number),[2,60]);
+ assert.deepEqual(selectedSeriesLinks({source:'DramaGo',links:['a','b']},'1'),['a','b']);
+});
+test('只有 TikTok 目录请求选择 TikTok 会话',()=>{
+ const vm=require('node:vm');
+ const scope={module:{exports:{}},require:()=>({}),URL};
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../app/site-session.cjs'),'utf8'),scope);
+ const {siteForRequest}=scope.module.exports;
+ for(const host of ['www.dramabox.com','www.dramaboxdb.com','www.goodshort.com','www.shortmax.com','www.shorttv.live','netshort.com']){
+  for(const mode of ['tiktok_series','download']){
+   assert.equal(siteForRequest({mode,text:'https://'+host+'/episode/abc'}),undefined);
+  }
+ }
+ assert.equal(siteForRequest({mode:'tiktok_series',text:'短剧 https://www.tiktok.com/shortdrama/episode/123/1'}),'tiktok.com');
+});

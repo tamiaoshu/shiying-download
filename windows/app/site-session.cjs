@@ -20,10 +20,10 @@ function officialURL(raw,domain){
 }
 
 function siteForRequest(request){
- if(request.mode==='tiktok_series')return /netshort\.com\/|dramago\.watch\//i.test(request.text)?undefined:'tiktok.com';
- if(request.mode!=='video_collection'&&request.mode!=='download')return undefined;
+ if(!['tiktok_series','video_collection','download'].includes(request.mode))return undefined;
  if(typeof request.text!=='string')return undefined;
  const links=request.text.match(/https:\/\/[^\s<>"]+/g)||[];
+ if(request.mode==='tiktok_series')return links.length&&links.every(url=>officialURL(url,'tiktok.com'))?'tiktok.com':undefined;
  const domains=Object.keys(sites).filter(domain=>links.some(url=>officialURL(url,domain)||
   (domain==='douyin.com'&&officialURL(url,'iesdouyin.com'))));
  return domains.length===1?domains[0]:undefined;

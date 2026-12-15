@@ -173,10 +173,10 @@ $('forget-browser-sync').onclick=()=>call('forgetBrowserSync');
 function updateAddButton(){
  const button=$('submit');
  const links=selectedSeriesLinks(seriesPreview,$('netshort-range').value);
- const netshort=addMode==='tiktok'&&seriesPreview?.source==='NetShort';
- $('netshort-selection').hidden=!netshort;
- $('netshort-range-error').hidden=!netshort||!!links;
- if(netshort&&!links)$('netshort-range-error').textContent='请输入 1 到 '+seriesPreview.total+' 之间的集号或连续范围。';
+ const selectable=addMode==='tiktok'&&supportsEpisodeRange(seriesPreview);
+ $('netshort-selection').hidden=!selectable;
+ $('netshort-range-error').hidden=!selectable||!!links;
+ if(selectable&&!links)$('netshort-range-error').textContent='请输入 1 到 '+seriesPreview.total+' 之间的集号或连续范围。';
  button.disabled=(addMode==='tiktok'&&!links)||(addMode==='collection'&&!collectionPreview);
  const verb=state.paused?'加入 ':'下载 ';
  if(addMode==='collection'){
@@ -257,8 +257,12 @@ function scheduleTikTokLookup(){
   const result=await api.action('tiktokSeries',text).catch(()=>({error:fallback}));
   if(revision!==lookupRevision||!$('add-dialog').open)return;
   seriesPreview=result?.series||null;
-  if(seriesPreview?.source==='NetShort')reportTikTokLookup(seriesPreview.title+' · 共 '+seriesPreview.total+
-    ' 集 · 官网开放 '+seriesPreview.official_count+' 集，缺少视频时尝试第三方片源 DramaFren。');
+  if(supportsEpisodeRange(seriesPreview)){
+   const {title,total,source,official_count}=seriesPreview;
+   const opened=Number.isInteger(official_count)?'官网开放 '+official_count+' 集。':'';
+   const player=source==='ShortMax'?'通过第三方片源 DramaFren 匹配视频。':'缺少视频时尝试第三方片源 DramaFren。';
+   reportTikTokLookup(title+' · 共 '+total+' 集 · '+source+' · '+opened+player);
+  }
   else if(seriesPreview)reportTikTokLookup(seriesPreview.title+' · 共 '+seriesPreview.total+' 集'+
     (seriesPreview.source?' · '+seriesPreview.source+' 公开片源 · 可下载 '+seriesPreview.links.length+' 集':''));
   else reportTikTokLookup(result?.error||fallback,true);

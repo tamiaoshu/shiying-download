@@ -13,7 +13,10 @@ spec = importlib.util.spec_from_file_location('douk_engine', Path(__file__).with
 engine = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(engine)
 
-from Universal import links_from_text, netshort_from_text, download_one as download_website
+from Universal import drama_from_text, links_from_text, netshort_from_text, download_one as download_website
+import DramaCatalog
+import DramaDownload
+from DramaMedia import MediaError, RateLimited
 import NetShort
 from Channels import download_one as download_channels
 from TikTok import download_one as download_tiktok
@@ -83,7 +86,12 @@ def main():
             text = request.get('text', '').strip()
             public_source = dramago_page(text)
             netshort = netshort_from_text(text)
-            if netshort:
+            page = drama_from_text(text)
+            if page and (netshort or public_source):
+                raise ValueError('整剧下载一次只能识别一部剧。')
+            if page:
+                series = page.select()[0].preview()
+            elif netshort:
                 series = NetShort.lookup_series(*netshort)
             elif public_source:
                 series = lookup_dramago(public_source[0])
@@ -125,7 +133,8 @@ def main():
         return 1
     links = links_from_text(request.get('text', ''), engine)
     if request.get('mode') == 'resolve':
-        emit('resolved', links=[{'platform': p, 'url': u} for p, u in links])
+        items, warning = DramaCatalog.resolve_links(links)
+        emit('resolved', links=items, message=warning)
         return 0
     if not links:
         emit('error', message='没有找到视频链接。请粘贴小红书、红果、TikTok、抖音、快手、B站或 YouTube 的作品链接或分享文本。')
@@ -147,6 +156,16 @@ def main():
             output = series_directory(output, 'DramaGo-' + dramago_page(url)[0], series_title)
         elif platform == NetShort.PLATFORM:
             output = series_directory(output, 'NetShort-' + NetShort.parse_page(url)[0], series_title or 'NetShort 短剧')
+        elif platform in DramaCatalog.PLATFORMS:
+            try:
+                catalog, _ = DramaCatalog.parse_page(url).select(request.get('drama_key'), request.get('drama_number'))
+                output = series_directory(output, catalog.key, series_title or catalog.title)
+            except MediaError as error:
+                result = dict(platform=platform, url=url, status='failed', files=[], error=str(error))
+                if isinstance(error, RateLimited):
+                    result['error_code'] = 'rate_limited'
+                emit('result', index=0, result=result)
+                return 1
     emit('prepared', count=len(links), output=str(output), links=[{'platform': p, 'url': u} for p, u in links])
     results = []
     try:
@@ -167,6 +186,9 @@ def main():
                     result = download_dramago(url, target, callback)
                 elif platform == NetShort.PLATFORM:
                     result = NetShort.download_one(url, target, callback)
+                elif platform in DramaCatalog.PLATFORMS:
+                    result = DramaDownload.download_one(url, target, callback, request.get('drama_key'),
+                                                        request.get('drama_number'))
                 elif platform == '抖音':
                     result = engine.download_one(platform, url, target, max(1, int(request.get('timeout', 600))))
                 elif platform == '红果':
@@ -183,7 +205,7 @@ def main():
                         result = engine.download_one(platform, url, target, max(1, int(request.get('timeout', 600))))
                     except Exception:
                         result['error'] = '请先在 Chrome 登录抖音，再点“更新抖音登录”重试。'
-                if not (platform == NetShort.PLATFORM and result.get('reused')):
+                if not (result.get('reused') and (platform == NetShort.PLATFORM or platform in DramaCatalog.PLATFORMS)):
                     result = publish(result, target, output)
                 results.append(result)
                 emit('result', index=index, result=result)

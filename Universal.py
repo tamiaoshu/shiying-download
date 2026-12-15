@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 import NetShort
+import DramaCatalog
 from urllib.parse import urlsplit, parse_qs, urlencode, urlunsplit
 from urllib.request import getproxies
 from Runtime import tool, site_cookie, quiet_options
@@ -33,6 +34,24 @@ def netshort_from_text(text):
     if len(matches) > 1:
         raise ValueError('一次请只粘贴一部 NetShort 短剧。')
     return next(iter(matches.values()), None)
+
+
+def drama_from_text(text):
+    pages = {}
+    for raw in URL_PATTERN.findall(text.replace('https\\://', 'https://')):
+        url = raw.rstrip('!?,.;:)]}')
+        try:
+            site = DramaCatalog.DOMAINS.get(urlsplit(url).hostname)
+        except ValueError:
+            continue
+        if site:
+            page = DramaCatalog.parse_page(url)
+            if not page:
+                raise ValueError(f'请粘贴 {site} 官网的剧集页或分集页链接。')
+            pages.setdefault(page.series, page)
+    if len(pages) > 1:
+        raise ValueError('整剧下载一次只能识别一部剧。')
+    return next(iter(pages.values()), None)
 
 
 def links_from_text(text, douk):
@@ -81,6 +100,11 @@ def links_from_text(text, douk):
             if not episode:
                 continue
             platform, url = NetShort.PLATFORM, NetShort.episode_url(*episode)
+        elif host in DramaCatalog.DOMAINS:
+            page = DramaCatalog.parse_page(url)
+            if not page:
+                continue
+            platform, url = page.platform, page.clean_link(url)
         elif host == 'dramago.watch':
             episode = dramago_page(url)
             if not episode or type(episode[1]) is not int:

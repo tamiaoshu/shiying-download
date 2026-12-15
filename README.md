@@ -8,9 +8,9 @@
 
 | 系统 | 推荐下载 | 其他下载 |
 | --- | --- | --- |
-| Windows 10 / 11 · x64 | [2.1.16 安装程序 EXE](https://github.com/tamiaoshu/shiying-download/releases/download/windows-v2.1.16/HeiMiao-2.1.16-Windows-x64-Setup.exe) | [免安装 ZIP](https://github.com/tamiaoshu/shiying-download/releases/download/windows-v2.1.16/HeiMiao-2.1.16-Windows-x64-Portable.zip) · [校验值](https://github.com/tamiaoshu/shiying-download/releases/download/windows-v2.1.16/SHA256SUMS-Windows-2.1.16.txt) |
-| macOS 14 及以上 · Apple 芯片 | [2.0.12 安装程序 DMG](https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.12/HeiMiao-2.0.12-macOS-arm64.dmg) | [备用 ZIP](https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.12/HeiMiao-2.0.12-macOS-arm64.zip) · [校验值](https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.12/SHA256SUMS-macOS-2.0.12.txt) |
-| Windows · Chrome / Edge 扩展 | [1.0.5 扩展 ZIP](https://github.com/tamiaoshu/shiying-download/releases/download/windows-v2.1.16/HeiMiaoBrowserExtension-1.0.5.zip) | [安装说明](windows/README.md#本机登录) |
+| Windows 10 / 11 · x64 | [2.1.17 安装程序 EXE](https://github.com/tamiaoshu/shiying-download/releases/download/windows-v2.1.17/HeiMiao-2.1.17-Windows-x64-Setup.exe) | [免安装 ZIP](https://github.com/tamiaoshu/shiying-download/releases/download/windows-v2.1.17/HeiMiao-2.1.17-Windows-x64-Portable.zip) · [校验值](https://github.com/tamiaoshu/shiying-download/releases/download/windows-v2.1.17/SHA256SUMS-Windows-2.1.17.txt) |
+| macOS 14 及以上 · Apple 芯片 | [2.0.13 安装程序 DMG](https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.13/HeiMiao-2.0.13-macOS-arm64.dmg) | [备用 ZIP](https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.13/HeiMiao-2.0.13-macOS-arm64.zip) · [校验值](https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.13/SHA256SUMS-macOS-2.0.13.txt) |
+| Windows · Chrome / Edge 扩展 | [1.0.5 扩展 ZIP](https://github.com/tamiaoshu/shiying-download/releases/download/windows-v2.1.17/HeiMiaoBrowserExtension-1.0.5.zip) | [安装说明](windows/README.md#本机登录) |
 
 升级前请退出旧版。Windows 用户运行安装程序，或完整解压免安装版后打开 `ShiyingDownload.exe`。Mac 用户打开 DMG，把「黑喵下崽」拖入「应用程序」。新版沿用原有数据，请勿同时启动「拾影下载」和「黑喵下崽」。
 
@@ -36,13 +36,15 @@ Mac 发布包内含 Python、Node.js、FFmpeg、FFprobe 和 TikTok 短剧组件�
 
 需要跨版本保留 macOS 隐私授权时，通过 `SHIYING_SIGN_IDENTITY` 指定黑喵下崽的固定代码签名身份。更换签名或电脑后，可能需要在系统设置中重新授权。安装器会检查新版是否符合已安装版本的签名要求。
 
-发布构建时将 `SHIYING_MAC_RUNTIME` 指向独立的运行目录。其 `bin/` 下需要可重定位的 `python3.11`、`node`、`ffmpeg`、`ffprobe` 和 `tiktok_crawler`，`lib/python3.11/` 下需要标准库和相应的 browser-cookie3、lz4 依赖。运行目录会整体打包，须只包含分发所需的程序、依赖和许可。2.0.12 的组件版本和构建选项见包内 `Contents/Resources/runtime/licenses/SOURCES.txt`。
+发布构建时将 `SHIYING_MAC_RUNTIME` 指向独立的运行目录。其 `bin/` 下需要可重定位的 `python3.11`、`node`、`ffmpeg`、`ffprobe` 和 `tiktok_crawler`，`lib/python3.11/` 下需要标准库和相应的 browser-cookie3、lz4 依赖。运行目录会整体打包，须只包含分发所需的程序、依赖和许可。2.0.13 的组件版本和构建选项见包内 `Contents/Resources/runtime/licenses/SOURCES.txt`。
 
 ## 下载列表
 
-在「添加下载 → 短剧整剧」中粘贴 NetShort、TikTok 或 DramaGo 任意一集的链接，确认剧名和总集数后添加整剧。主界面直接粘贴只添加当前分集。TikTok 和 NetShort 整剧任务会检查同剧同集的本地视频，校验通过后复用。
+在「添加下载 → 短剧整剧」中粘贴 TikTok、DramaGo、NetShort、DramaBox、GoodShort 或 ShortMax 任意一集的链接，确认剧名和总集数后添加整剧。主界面直接粘贴分集链接只添加当前一集。后三个平台从 Mac 2.0.13、Windows 2.1.17 起支持。
 
-NetShort 支持从全集目录或分集页识别整剧。下载集数留空表示整剧，输入 14 表示单集，输入 14-35 表示从第 14 集下到第 35 集。优先使用官网提供的视频，缺少时尝试第三方片源 DramaFren。实际可用集数和画质取决于片源。详见[下载原理和排查方法](NETSHORT.md)。
+NetShort、DramaBox、GoodShort 和 ShortMax 也支持剧集目录链接。下载集数留空表示整剧，输入 14 表示第 14 集，输入 14-35 表示连续选集。GoodShort 按官网目录顺序编号。整剧重试时会检查同剧同集的本地视频，校验通过后复用。
+
+这四个平台均通过官网识别目录。NetShort、DramaBox 和 GoodShort 优先使用官网提供的视频，缺少可用视频时尝试第三方片源 DramaFren。ShortMax 使用 DramaFren 匹配视频。匹配请求使用剧集编号、集号或分集编号等信息，不发送浏览器登录状态。实际可用集数和画质取决于片源。详见 [NetShort 下载原理和排查方法](NETSHORT.md)。
 
 同剧分集在主列表合并显示。点击剧名进入分集列表，可按集号查看和处理下载任务。
 

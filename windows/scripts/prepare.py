@@ -10,7 +10,7 @@ def unpack(name,folder):
  with zipfile.ZipFile(ROOT/'.cache'/name) as z:z.extractall(folder)
 unpack('python.zip',PYTHON)
 (PYTHON/'python313._pth').write_text('python313.zip\n.\n../backend\n../backend/vendor\nimport site\n')
-for name in ['Runtime.py','Universal.py','Xiaohongshu.py','Storage.py','Hongguo.py','TikTok.py','TikTokSeries.py','TikTokSearch.py','Collections.py','DramaGo.py','NetShort.py','Channels.py','Runner.py']:
+for name in ['Runtime.py','Universal.py','Xiaohongshu.py','Storage.py','Hongguo.py','TikTok.py','TikTokSeries.py','TikTokSearch.py','Collections.py','DramaGo.py','NetShort.py','DramaCatalog.py','DramaDownload.py','DramaMedia.py','Channels.py','Runner.py']:
  shutil.copy2(PROJECT/name,BACKEND/name)
 runner=BACKEND/'Runner.py';s=runner.read_text()
 s=s.replace("elif platform == '抖音':", "elif platform == '抖音':")

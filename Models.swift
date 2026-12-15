@@ -33,6 +33,9 @@ struct DownloadRow: Codable, Identifiable {
     var received: Int64 = 0
     var files: [MediaFile] = []
     var seriesTitle: String? = nil
+    // 来自同一次目录解析，不能从 GoodShort 网址里的章节名推测集号。
+    var dramaKey: String? = nil
+    var dramaNumber: Int? = nil
     var collectionKey: String? = nil
     var collectionPosition: Int? = nil
     var title: String { files.first?.name ?? "\(platform)视频" }
@@ -53,6 +56,7 @@ struct DownloadRow: Codable, Identifiable {
         return (parts[0], number)
     }
     var shortDramaSeriesKey: String? {
+        if let dramaKey, dramaNumber != nil { return dramaKey }
         if let id = tiktokSeriesID { return "TikTok-\(id)" }
         if let episode = netShortEpisode { return "NetShort-\(episode.id)" }
         guard platform == "DramaGo 短剧", let source = URL(string: url), source.host == "dramago.watch" else { return nil }
@@ -62,6 +66,7 @@ struct DownloadRow: Codable, Identifiable {
     }
     var episodeNumber: Int? {
         if let collectionPosition { return collectionPosition }
+        if let dramaNumber { return dramaNumber }
         if let episode = netShortEpisode { return episode.number }
         guard let component = URL(string: url)?.lastPathComponent else { return nil }
         return Int(component.hasPrefix("ep-") ? String(component.dropFirst(3)) : component)
@@ -146,9 +151,19 @@ struct TikTokSeries: Decodable {
     let source: String?
     let official_count: Int?
 
+    var supportsRange: Bool {
+        ["NetShort", "DramaBox", "GoodShort", "ShortMax"].contains(source ?? "")
+    }
+
+    var sourceNote: String {
+        let available = official_count.map { "官网开放 \($0) 集。" } ?? ""
+        let player = source == "ShortMax" ? "通过第三方片源 DramaFren 匹配视频。" : "缺少视频时尝试第三方片源 DramaFren。"
+        return available + player
+    }
+
     func selectedLinks(_ range: String) -> [String]? {
         let input = range.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard source == "NetShort", !input.isEmpty else { return links }
+        guard supportsRange, !input.isEmpty else { return links }
         let bounds = input.components(separatedBy: CharacterSet(charactersIn: "-–—至－"))
             .map { $0.trimmingCharacters(in: .whitespaces) }
         guard (1...2).contains(bounds.count),
@@ -441,15 +456,22 @@ final class DownloadModel: ObservableObject {
             guard let records else {
                 self.message = "无法启动链接解析，请重新打开软件。"; self.isError = true; return
             }
-            let links = records.first(where: { $0["event"] as? String == "resolved" })?["links"] as? [[String: String]] ?? []
-            if links.isEmpty { self.message = "没有找到可下载的作品链接，请检查后重新粘贴。"; self.isError = true; return }
+            let response = records.first(where: { $0["event"] as? String == "resolved" })
+            let links = response?["links"] as? [[String: String]] ?? []
+            let warning = response?["message"] as? String ?? ""
+            if links.isEmpty {
+                self.message = warning.isEmpty ? "没有找到可下载的作品链接，请检查后重新粘贴。" : warning
+                self.isError = true
+                return
+            }
             var added = 0
             var queued = Set(self.rows.filter { !$0.finished }.map(\.url))
             let destination = URL(fileURLWithPath: self.output).resolvingSymlinksInPath().pathComponents
             for item in links {
                 guard let url = item["url"], queued.insert(url).inserted else { continue }
                 let platform = item["platform"] ?? "视频"
-                let row = DownloadRow(platform: platform, url: url, seriesTitle: seriesTitle)
+                let row = DownloadRow(platform: platform, url: url, seriesTitle: seriesTitle,
+                                      dramaKey: item["dramaKey"], dramaNumber: item["dramaNumber"].flatMap(Int.init))
                 if row.shortDramaSeriesKey != nil, seriesTitle != nil {
                     let previous = self.rows.lastIndex { $0.url == url && $0.finished }
                     if let previous {
@@ -460,6 +482,8 @@ final class DownloadModel: ObservableObject {
                                URL(fileURLWithPath: file.path).resolvingSymlinksInPath().pathComponents.starts(with: destination)
                            }) { continue }
                         self.rows[previous].seriesTitle = seriesTitle
+                        self.rows[previous].dramaKey = row.dramaKey
+                        self.rows[previous].dramaNumber = row.dramaNumber
                         self.resetForRetry(previous)
                         added += 1
                         continue
@@ -469,6 +493,7 @@ final class DownloadModel: ObservableObject {
                 added += 1
             }
             self.message = added > 0 ? "已加入 \(added) 个任务" : "链接已完成或已在队列中。"
+            if !warning.isEmpty { self.message += " " + warning; self.isError = true }
             self.persist(); self.runNext()
         }
     }
@@ -595,6 +620,8 @@ final class DownloadModel: ObservableObject {
             }
             var request = ["mode": "download", "text": row.url, "output": output,
                            "use_browser": useBrowserLogin ? "true" : "false"]
+            request["drama_key"] = row.dramaKey
+            request["drama_number"] = row.dramaNumber.map(String.init)
             if let key = row.collectionKey {
                 request["collection_key"] = key
                 request["series_title"] = row.seriesTitle ?? row.platform + " 合集"

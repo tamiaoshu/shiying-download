@@ -2,12 +2,10 @@
 import json
 import math
 import re
-import subprocess
-import time
 from http.client import HTTPException
-from urllib.error import HTTPError
 from urllib.parse import unquote, urlencode, urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+import DramaMedia as media_io
+from DramaMedia import MediaError as NetShortError, RateLimited, verify as _verify
 
 PLATFORM = 'NetShort 短剧'
 SITE = 'https://netshort.com'
@@ -15,15 +13,7 @@ PLAYER = 'https://cdn-netshort.dramafren.org/index.php'
 HOSTS = {'netshort.com', 'www.netshort.com', 'web.netshort.com'}
 PATH = re.compile(r'/(?:[a-z]{2}(?:-[a-zA-Z]{2,4})?/)?(?:episode|full-episodes|hotseries)/'
                   r'(?:[^/]+-)?([0-9]{15,20})(?:-ep-([1-9][0-9]{0,3}))?/?')
-USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36'
-
-
-class NetShortError(ValueError):
-    """只向界面返回固定文案，不透传响应正文或临时媒体地址。"""
-
-
-class RateLimited(NetShortError):
-    pass
+_HOSTS = {'catalog': HOSTS, 'player': (urlsplit(PLAYER).hostname,), 'video': ('.netshort.com',)}
 
 
 def parse_page(url):
@@ -45,66 +35,11 @@ def episode_url(series_id, number):
 
 
 def _allowed(url, kind):
-    try:
-        parsed = urlsplit(url)
-        host = parsed.hostname
-        if parsed.scheme != 'https' or not host or parsed.netloc.lower() != host:
-            return False
-        if kind == 'catalog':
-            return host in HOSTS
-        if kind == 'player':
-            return host == urlsplit(PLAYER).hostname
-        return host.endswith('.netshort.com')
-    except ValueError:
-        return False
-
-
-class _Redirect(HTTPRedirectHandler):
-    def __init__(self, kind):
-        self.kind = kind
-
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        if not _allowed(newurl, self.kind):
-            raise NetShortError('片源跳转到未知站点，已停止本集。')
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
-
-
-def _open(url, kind):
-    if not _allowed(url, kind):
-        raise NetShortError('片源没有提供可核对的视频地址。')
-    label = {'catalog': 'NetShort 目录', 'player': '第三方片源', 'video': '视频传输'}[kind]
-    # 独立的匿名请求。这里不读取 Chrome、扩展、Cookie 文件或其他平台的会话。
-    request = Request(url, headers={'User-Agent': USER_AGENT, 'Accept-Encoding': 'identity',
-                                    'Accept': 'application/json' if kind == 'player' else '*/*'})
-    opener = build_opener(_Redirect(kind))
-    for attempt in range(2):
-        try:
-            return opener.open(request, timeout=18 if kind == 'catalog' else 30)
-        except HTTPError as error:
-            error.close()
-            if error.code == 429:
-                raise RateLimited(f'{label}暂时限流，请稍后重试。') from None
-            if error.code in (401, 403):
-                raise NetShortError(f'{label}未授权访问，请在原站确认。') from None
-            if error.code == 404:
-                raise NetShortError(f'{label}未找到这一集。') from None
-            if attempt or error.code not in (408, 500, 502, 503, 504):
-                raise NetShortError(f'{label}请求失败（HTTP {error.code}）。') from None
-        except (OSError, HTTPException):
-            if attempt:
-                raise NetShortError(f'{label}连接失败，请检查网络后重试。') from None
-        time.sleep(0.6)
+    return media_io.allowed(url, _HOSTS[kind])
 
 
 def _read(url, kind):
-    try:
-        with _open(url, kind) as response:
-            data = response.read(4_000_001)
-        if len(data) > 4_000_000:
-            raise NetShortError('片源数据过大，请稍后重试。')
-        return data.decode('utf-8')
-    except (OSError, HTTPException, UnicodeError):
-        raise NetShortError('读取剧集数据失败，请稍后重试。') from None
+    return media_io.read(url, _HOSTS[kind], 'NetShort 目录' if kind == 'catalog' else '第三方片源')
 
 
 def _page_objects(html):
@@ -184,42 +119,8 @@ def _alternate(series_id, number):
     return address
 
 
-def _verify(path, expected):
-    from Universal import verify_video
-    try:
-        with path.open('rb') as f:
-            if f.read(12)[4:8] != b'ftyp':
-                raise NetShortError('本集返回的内容不是 MP4 视频。')
-        media = verify_video(path, local_only=True)
-    except NetShortError:
-        raise
-    except (ValueError, subprocess.SubprocessError):
-        raise NetShortError('本集无法通过视频校验，请重试。') from None
-    if not media.get('audio') or not media.get('width') or not media.get('height'):
-        raise NetShortError('本集缺少画面或声音，请重试。')
-    if not math.isfinite(media['duration']) or abs(media['duration'] - expected) > 1.5:
-        raise NetShortError('本集时长与 NetShort 目录不符，已停止保存。')
-    return media
-
-
 def _transfer(address, path, expected, callback):
-    with _open(address, 'video') as response:
-        length = response.headers.get('Content-Length', '')
-        if response.status != 200 or response.headers.get_content_type() in ('text/html', 'application/json'):
-            raise NetShortError('片源没有返回完整视频。')
-        started = reported = time.monotonic()
-        size = 0
-        with path.open('wb') as stream:
-            while chunk := response.read(256 * 1024):
-                stream.write(chunk)
-                size += len(chunk)
-                now = time.monotonic()
-                if now - reported >= 0.3:
-                    callback('progress', downloaded=size, speed=int(size / (now - started)))
-                    reported = now
-        if not size or (length.isdecimal() and int(length) != size):
-            raise NetShortError('本集视频传输不完整，请重试。')
-    callback('progress', downloaded=size)
+    media_io.transfer([address], _HOSTS['video'], path, callback)
     callback('stage', message='正在核对 NetShort 画面、音轨和时长…')
     return _verify(path, expected)
 

@@ -29,6 +29,8 @@ def thumbnail(path):
     key = hashlib.sha256((str(path) + str(path.stat().st_mtime_ns)).encode()).hexdigest()
     dest = folder / (key + '.jpg')
     try:
+        if dest.is_file() and dest.stat().st_size > 0:
+            return str(dest)
         completed = subprocess.run([tool('ffmpeg'), '-v', 'error', '-y',
                                     '-ss', '0', '-i', str(path), '-frames:v', '1',
                                     '-vf', 'scale=176:100:force_original_aspect_ratio=decrease',

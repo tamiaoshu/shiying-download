@@ -83,30 +83,37 @@ function worker(request,onEvent){
  return {...item,done,stop(){item.cancelled=true;fs.writeFileSync(cancel,'stop',{mode:0o600});}};
 }
 async function enqueue(text,seriesTitle){
- if(typeof text!=='string'||!text.trim()||text.length>100000)return;
- resolving++;notice='';update();let links=[];
- const job=worker({mode:'resolve',text},event=>{if(event.event==='resolved')links=event.links||[];});await job.done;
+ if(typeof text!=='string'||!text.trim())return;
+ if(text.length>(typeof seriesTitle==='string'?2000000:100000)){
+  notice='链接过长，请分批添加。';update();return;
+ }
+ resolving++;notice='';update();let links=[],warning='';
+ const job=worker({mode:'resolve',text},event=>{
+  if(event.event==='resolved'){links=event.links||[];warning=event.message||'';}
+ });await job.done;
  resolving--;if(closing)return;
- if(!links.length){notice='没有找到作品链接，请检查后重新粘贴。';update();return;}
+ if(!links.length){notice=warning||'没有找到作品链接，请检查后重新粘贴。';update();return;}
  const queued=new Set(rows.filter(r=>!r.finished).map(r=>r.url));
  let added=0;for(const item of links){if(queued.has(item.url))continue;
  queued.add(item.url);
- if(typeof seriesTitle==='string'&&['TikTok短剧','NetShort 短剧'].includes(item.platform)){
+ const catalogItem=item.platform==='NetShort 短剧'||!!item.dramaKey;
+ const episodeMetadata=item.dramaKey?{dramaKey:item.dramaKey,dramaNumber:Number(item.dramaNumber)}:{};
+ if(typeof seriesTitle==='string'&&(item.platform==='TikTok短剧'||catalogItem)){
   const previous=rows.findLast(r=>r.url===item.url&&r.platform===item.platform&&!r.collectionKey);
-  if(item.platform==='NetShort 短剧'&&previous?.finished&&!previous.active){
+  if(catalogItem&&previous?.finished&&!previous.active){
    if(!previous.failed&&!previous.cancelled&&previous.files?.length&&previous.files.every(file=>{
     const relative=path.relative(preferences.outputDirectory,file.path);
     return !path.isAbsolute(relative)&&!relative.startsWith('..')&&fs.existsSync(file.path);
    }))continue;
-   previous.seriesTitle=seriesTitle;resetForRetry(previous);added++;continue;
+   Object.assign(previous,episodeMetadata,{seriesTitle});resetForRetry(previous);added++;continue;
   }
   if(previous&&(previous.failed||previous.cancelled)&&!previous.active){
    previous.seriesTitle=seriesTitle;resetForRetry(previous);added++;continue;
   }
  }
  rows.push({id:randomUUID(),platform:item.platform,url:item.url,state:'等待下载',active:false,finished:false,failed:false,cancelled:false,files:[],
-  seriesTitle:shortDramaEpisode(item)?seriesTitle:undefined});added++;}
- notice=added?'': '链接已完成或已在队列中。';save();update();runNext();
+  ...episodeMetadata,seriesTitle:shortDramaEpisode(item)?seriesTitle:undefined});added++;}
+ notice=warning||(added?'':'链接已完成或已在队列中。');save();update();runNext();
 }
 async function queryTikTokSeries(mode,text){
  const searching=mode==='tiktok_series_search';
@@ -207,7 +214,7 @@ function runNext(){
 async function startDownload(row,seriesID,seriesTitle){
  row.active=true;row.state='正在获取视频信息…';notice='';
  const job=worker({mode:'download',text:row.url,output:preferences.outputDirectory,
-  series_title:seriesTitle,collection_key:row.collectionKey},event=>{
+  series_title:seriesTitle,collection_key:row.collectionKey,drama_key:row.dramaKey,drama_number:row.dramaNumber},event=>{
   if(closing)return;
   if(row.finished&&(event.event!=='result'||event.result?.status!=='success'))return;
   if(event.event==='stage')row.state=event.message;

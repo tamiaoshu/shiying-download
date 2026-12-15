@@ -1,6 +1,8 @@
 'use strict';
 
 function shortDramaEpisode(row) {
+ if (row.dramaKey && Number.isInteger(Number(row.dramaNumber)) && Number(row.dramaNumber) > 0)
+  return { key: row.dramaKey, number: Number(row.dramaNumber) };
  const native = row.platform === 'TikTok短剧' &&
   /^https:\/\/www\.tiktok\.com\/shortdrama\/episode\/(\d+)\/([1-9]\d*)\/?$/.exec(row.url);
  if (native) return { key: 'TikTok-' + native[1], number: Number(native[2]) };
@@ -12,9 +14,13 @@ function shortDramaEpisode(row) {
  return publicEpisode ? { key: 'DramaGo-' + publicEpisode[1], number: Number(publicEpisode[2]) } : null;
 }
 
+function supportsEpisodeRange(series) {
+ return ['NetShort','DramaBox','GoodShort','ShortMax'].includes(series?.source);
+}
+
 function selectedSeriesLinks(series, range) {
  if (!series) return null;
- if (series.source !== 'NetShort' || !range.trim()) return series.links;
+ if (!supportsEpisodeRange(series) || !range.trim()) return series.links;
  const match = /^(\d+)(?:\s*[-–—至－]\s*(\d+))?$/.exec(range.trim());
  if (!match) return null;
  const first = Number(match[1]), last = Number(match[2] || match[1]);

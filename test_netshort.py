@@ -63,7 +63,7 @@ class NetShortTests(unittest.TestCase):
                 with self.assertRaises(ns.NetShortError):
                     ns._alternate(SERIES, 2)
             with self.assertRaises(ns.NetShortError):
-                ns._Redirect('video').redirect_request(None, None, 302, '', {}, remote)
+                ns.media_io.Redirect(ns._HOSTS['video']).redirect_request(None, None, 302, '', {}, remote)
         with tempfile.TemporaryDirectory() as folder:
             target = Path(folder) / 'a.mp4'
             target.write_bytes(b'\x00\x00\x00\x20ftypisom')

@@ -31,6 +31,22 @@ struct DownloadListTests {
         guard case let .series(key, nsGroup) = mixed.last else { preconditionFailure("Expected NetShort") }
         precondition(key == "NetShort-" + netID)
         precondition(nsGroup.orderedEpisodes.compactMap(\.episodeNumber) == [2, 14, 35])
+        for source in ["DramaBox", "GoodShort", "ShortMax"] {
+            let urls = (1...61).map { "https://example.org/episode/\($0 + 1)-\($0 + 99)" }
+            let preview = TikTokSeries(title: "测试", total: 61, links: urls, source: source, official_count: 5)
+            precondition(preview.selectedLinks("") == urls)
+            precondition(preview.selectedLinks("60") == [urls[59]])
+            precondition(preview.selectedLinks("60-61") == Array(urls.suffix(2)))
+            precondition(preview.selectedLinks("60-62") == nil && preview.selectedLinks("61-60") == nil)
+            let key = source + "-31000835255"
+            let items = [60, 2].map { DownloadRow(platform: source + " 短剧", url: urls[$0 - 1],
+                                                 dramaKey: key, dramaNumber: $0) }
+            let saved = try JSONDecoder().decode([DownloadRow].self, from: JSONEncoder().encode(items))
+            guard case let .series(id, group) = DownloadListEntry.grouped(saved, matching: "").first else {
+                preconditionFailure("缺少整剧分组")
+            }
+            precondition(id == key && group.orderedEpisodes.compactMap(\.episodeNumber) == [2, 60])
+        }
         print("整剧合并、分集顺序和普通任务测试通过")
     }
 
