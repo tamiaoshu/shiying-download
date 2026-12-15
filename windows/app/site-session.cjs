@@ -20,7 +20,7 @@ function officialURL(raw,domain){
 }
 
 function siteForRequest(request){
- if(request.mode==='tiktok_series')return 'tiktok.com';
+ if(request.mode==='tiktok_series')return /netshort\.com\/|dramago\.watch\//i.test(request.text)?undefined:'tiktok.com';
  if(request.mode!=='video_collection'&&request.mode!=='download')return undefined;
  if(typeof request.text!=='string')return undefined;
  const links=request.text.match(/https:\/\/[^\s<>"]+/g)||[];

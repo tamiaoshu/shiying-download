@@ -42,8 +42,19 @@ struct DownloadRow: Codable, Identifiable {
         guard parts.count == 4, parts[0] == "shortdrama", parts[1] == "episode" else { return nil }
         return String(parts[2])
     }
+    private var netShortEpisode: (id: String, number: Int)? {
+        let prefix = "https://netshort.com/episode/x-"
+        guard platform == "NetShort 短剧", url.hasPrefix(prefix) else { return nil }
+        let parts = String(url.dropFirst(prefix.count)).components(separatedBy: "-ep-")
+        guard parts.count == 2, (15...20).contains(parts[0].count),
+              parts[0].allSatisfy({ $0.isASCII && $0.isNumber }),
+              let number = Int(parts[1]), (1...9999).contains(number) else { return nil }
+        // 19 位剧集编号始终用字符串，避免转为数字时丢失精度。
+        return (parts[0], number)
+    }
     var shortDramaSeriesKey: String? {
         if let id = tiktokSeriesID { return "TikTok-\(id)" }
+        if let episode = netShortEpisode { return "NetShort-\(episode.id)" }
         guard platform == "DramaGo 短剧", let source = URL(string: url), source.host == "dramago.watch" else { return nil }
         let parts = source.path.split(separator: "/")
         guard parts.count == 3, parts[0] == "drama", parts[2].hasPrefix("ep-") else { return nil }
@@ -51,6 +62,7 @@ struct DownloadRow: Codable, Identifiable {
     }
     var episodeNumber: Int? {
         if let collectionPosition { return collectionPosition }
+        if let episode = netShortEpisode { return episode.number }
         guard let component = URL(string: url)?.lastPathComponent else { return nil }
         return Int(component.hasPrefix("ep-") ? String(component.dropFirst(3)) : component)
     }
@@ -132,6 +144,19 @@ struct TikTokSeries: Decodable {
     let total: Int
     let links: [String]
     let source: String?
+    let official_count: Int?
+
+    func selectedLinks(_ range: String) -> [String]? {
+        let input = range.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard source == "NetShort", !input.isEmpty else { return links }
+        let bounds = input.components(separatedBy: CharacterSet(charactersIn: "-–—至－"))
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+        guard (1...2).contains(bounds.count),
+              bounds.allSatisfy({ !$0.isEmpty && $0.allSatisfy { $0.isASCII && $0.isNumber } }),
+              let first = Int(bounds[0]), let last = Int(bounds.last!),
+              first >= 1, last >= first, last <= links.count else { return nil }
+        return Array(links[(first - 1)..<last])
+    }
 }
 
 struct VideoCollection: Decodable {

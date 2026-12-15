@@ -1,6 +1,22 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const html=fs.readFileSync(path.join(__dirname,'../app/index.html'),'utf8');
 const {groupDownloadRows,orderedEpisodes,seriesStatus}=require('../app/series.js');
+test('NetShort 由一集扩展到整剧，长编号不丢精度，补集范围不越界',()=>{
+ const {selectedSeriesLinks,shortDramaEpisode}=require('../app/series.js');
+ const id='2115297708412678145';
+ const links=Array.from({length:35},(_,i)=>'https://netshort.com/episode/x-'+id+'-ep-'+(i+1));
+ const series={source:'NetShort',links};
+ assert.deepEqual(selectedSeriesLinks(series,''),links);
+ assert.deepEqual(selectedSeriesLinks(series,'14-35'),links.slice(13));
+ assert.deepEqual(selectedSeriesLinks(series,'14'),[links[13]]);
+ for(const bad of ['0','14-36','14-','14-13','-1','1 2'])assert.equal(selectedSeriesLinks(series,bad),null);
+ const rows=[35,2,14].map(n=>({platform:'NetShort 短剧',url:links[n-1]}));
+ const [group]=groupDownloadRows(rows);
+ assert.equal(group.key,'NetShort-'+id);
+ assert.deepEqual(orderedEpisodes(rows,group.key).map(r=>shortDramaEpisode(r).number),[2,14,35]);
+ assert.equal(shortDramaEpisode({...rows[0],platform:'TikTok短剧'}),null);
+ assert.ok(html.includes('id="netshort-range"'));
+});
 test('免扩展登录与已有扩展入口都能直接使用，安装指引可单独展开',()=>{
  const settings=html.split('<dialog id="settings-dialog">')[1].split('</dialog>')[0];
  const visible=settings.replace(/<details[^>]*>[\s\S]*?<\/details>/g,'');

@@ -91,15 +91,22 @@ async function enqueue(text,seriesTitle){
  const queued=new Set(rows.filter(r=>!r.finished).map(r=>r.url));
  let added=0;for(const item of links){if(queued.has(item.url))continue;
  queued.add(item.url);
- if(typeof seriesTitle==='string'&&item.platform==='TikTok短剧'){
+ if(typeof seriesTitle==='string'&&['TikTok短剧','NetShort 短剧'].includes(item.platform)){
   const previous=rows.findLast(r=>r.url===item.url&&r.platform===item.platform&&!r.collectionKey);
+  if(item.platform==='NetShort 短剧'&&previous?.finished&&!previous.active){
+   if(!previous.failed&&!previous.cancelled&&previous.files?.length&&previous.files.every(file=>{
+    const relative=path.relative(preferences.outputDirectory,file.path);
+    return !path.isAbsolute(relative)&&!relative.startsWith('..')&&fs.existsSync(file.path);
+   }))continue;
+   previous.seriesTitle=seriesTitle;resetForRetry(previous);added++;continue;
+  }
   if(previous&&(previous.failed||previous.cancelled)&&!previous.active){
    previous.seriesTitle=seriesTitle;resetForRetry(previous);added++;continue;
   }
  }
  rows.push({id:randomUUID(),platform:item.platform,url:item.url,state:'等待下载',active:false,finished:false,failed:false,cancelled:false,files:[],
-  seriesTitle:['TikTok短剧','DramaGo 短剧'].includes(item.platform)?seriesTitle:undefined});added++;}
- notice=added?'': '链接已经在队列里。';save();update();runNext();
+  seriesTitle:shortDramaEpisode(item)?seriesTitle:undefined});added++;}
+ notice=added?'': '链接已完成或已在队列中。';save();update();runNext();
 }
 async function queryTikTokSeries(mode,text){
  const searching=mode==='tiktok_series_search';
@@ -116,7 +123,7 @@ async function queryTikTokSeries(mode,text){
   request.known=[...known.values()];
  }
  const job=worker(request,event=>{
-  if(event.event==='tiktok_series')result={series:{title:event.title,total:event.total,links:event.links,source:event.source}};
+  if(event.event==='tiktok_series')result={series:{title:event.title,total:event.total,links:event.links,source:event.source,official_count:event.official_count}};
   if(event.event==='tiktok_series_search')result={results:event.results,notice:event.notice};
   if(event.event==='error')result={error:event.message};
  });
@@ -369,7 +376,7 @@ async function action(type,value){
  case 'retry':{
   const row=checkedRow(value);
   if(!row||row.active||!(row.failed||row.cancelled))break;
-  if(paused&&tiktokSeriesID(row)){
+  if(paused&&shortDramaSeriesKey(row)){
    if(active.size){notice='请等当前任务结束后再单独重试。';update();break;}
    const key=shortDramaSeriesKey(row);
    resetForRetry(row);

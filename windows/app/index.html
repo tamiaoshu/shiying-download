@@ -36,9 +36,14 @@
    <p id="tiktok-title-status" class="muted" role="status" hidden></p>
    <div id="tiktok-matches" hidden></div>
    <button id="tiktok-open-search" type="button" hidden>在 TikTok 搜索</button>
-   <label for="tiktok-link">粘贴 TikTok 任意一集，或你选定的 DramaGo 剧集页链接。</label>
-   <textarea id="tiktok-link" rows="2" placeholder="TikTok 或 DramaGo 短剧链接"></textarea>
+   <label for="tiktok-link">粘贴 NetShort、TikTok 任意一集的链接，或 DramaGo 剧集页链接。</label>
+   <textarea id="tiktok-link" rows="2" placeholder="NetShort、TikTok 或 DramaGo 短剧链接"></textarea>
    <p id="tiktok-status" class="muted" role="status"></p>
+   <div id="netshort-selection" hidden>
+    <label for="netshort-range">下载集数</label>
+    <input id="netshort-range" placeholder="留空下载整剧，或输入 14、14-35" maxlength="24" aria-describedby="netshort-range-error">
+    <p id="netshort-range-error" class="error" role="alert" hidden></p>
+   </div>
    <button id="tiktok-retry" type="button" hidden>重试</button>
   </section>
   <section id="hongguo-fields" hidden><label for="series">红果剧集编号</label><input id="series" inputmode="numeric" placeholder="输入剧集编号"><div class="episode-line"><label for="episode">下载第</label><input id="episode" inputmode="numeric" type="number" min="1" max="9999" value="1"><span>集</span><label class="check"><input id="all" type="checkbox">全部剧集</label></div><p class="muted">默认只下载指定单集。整剧需明确勾选全部剧集。</p></section><p id="add-error" class="error" role="alert" hidden></p><div class="actions"><button value="cancel">取消</button><button type="button" id="submit" class="primary">添加并下载</button></div></form></dialog>

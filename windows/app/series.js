@@ -4,9 +4,22 @@ function shortDramaEpisode(row) {
  const native = row.platform === 'TikTok短剧' &&
   /^https:\/\/www\.tiktok\.com\/shortdrama\/episode\/(\d+)\/([1-9]\d*)\/?$/.exec(row.url);
  if (native) return { key: 'TikTok-' + native[1], number: Number(native[2]) };
+ const netshort = row.platform === 'NetShort 短剧' &&
+  /^https:\/\/netshort\.com\/episode\/x-(\d{15,20})-ep-([1-9]\d{0,3})$/.exec(row.url);
+ if (netshort) return { key: 'NetShort-' + netshort[1], number: Number(netshort[2]) };
  const publicEpisode = row.platform === 'DramaGo 短剧' &&
   /^https:\/\/dramago\.watch\/drama\/(\d+)\/ep-([1-9]\d*)\/?$/.exec(row.url);
  return publicEpisode ? { key: 'DramaGo-' + publicEpisode[1], number: Number(publicEpisode[2]) } : null;
+}
+
+function selectedSeriesLinks(series, range) {
+ if (!series) return null;
+ if (series.source !== 'NetShort' || !range.trim()) return series.links;
+ const match = /^(\d+)(?:\s*[-–—至－]\s*(\d+))?$/.exec(range.trim());
+ if (!match) return null;
+ const first = Number(match[1]), last = Number(match[2] || match[1]);
+ if (first < 1 || last < first || last > series.links.length) return null;
+ return series.links.slice(first - 1, last);
 }
 
 function seriesTitle(rows, key) {
@@ -69,4 +82,4 @@ function seriesStatus(rows) {
  return counts.flatMap((count, index) => count ? [count + ' ' + seriesUnit(rows) + labels[index]] : []).join(' · ');
 }
 
-if (typeof module !== 'undefined') module.exports = { shortDramaEpisode, groupedWork, groupDownloadRows, orderedEpisodes, seriesStatus, seriesCount };
+if (typeof module !== 'undefined') module.exports = { shortDramaEpisode, groupedWork, groupDownloadRows, orderedEpisodes, seriesStatus, seriesCount, selectedSeriesLinks };

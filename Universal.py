@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 import time
+import NetShort
 from urllib.parse import urlsplit, parse_qs, urlencode, urlunsplit
 from urllib.request import getproxies
 from Runtime import tool, site_cookie, quiet_options
@@ -22,6 +23,16 @@ URL_PATTERN = re.compile(r'https?://[^\s<>"，。；！？，、（）《》「�
 
 def matches(host, domain):
     return host == domain or host.endswith('.' + domain)
+
+
+def netshort_from_text(text):
+    matches = {}
+    for raw in URL_PATTERN.findall(text.replace('https\\://', 'https://')):
+        if parsed := NetShort.parse_page(raw.rstrip('!?,.;:)]}')):
+            matches.setdefault(parsed[0], parsed)
+    if len(matches) > 1:
+        raise ValueError('一次请只粘贴一部 NetShort 短剧。')
+    return next(iter(matches.values()), None)
 
 
 def links_from_text(text, douk):
@@ -65,6 +76,11 @@ def links_from_text(text, douk):
             if not items:
                 continue
             platform, url = items[0]
+        elif matches(host, 'netshort.com'):
+            episode = NetShort.parse_page(url)
+            if not episode:
+                continue
+            platform, url = NetShort.PLATFORM, NetShort.episode_url(*episode)
         elif host == 'dramago.watch':
             episode = dramago_page(url)
             if not episode or type(episode[1]) is not int:

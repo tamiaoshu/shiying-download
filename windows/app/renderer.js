@@ -29,7 +29,7 @@ function item(row,isHistory=false,episodeView=false){
  if(file){actions.append(button('play','播放视频',()=>call('play',file.path)),button('folder','显示文件',()=>call('reveal',file.path)));}
  if(!isHistory){
   if(!row.finished||row.active)actions.append(button('close','停止此任务',()=>call('stop',row.id)));
-  else if(row.failed||row.cancelled)actions.append(button('retry',state.paused&&row.platform==='TikTok短剧'?'仅重试本集，其他任务保持暂停':'重试下载',()=>call('retry',row.id)));
+  else if(row.failed||row.cancelled)actions.append(button('retry',state.paused&&shortDramaEpisode(row)?'仅重试本集，其他任务保持暂停':'重试下载',()=>call('retry',row.id)));
  }
  return node;
 }
@@ -85,7 +85,7 @@ function renderRows(){
 function render(next){
  state=next;renderRows();
  const pending=state.rows.filter(r=>!r.finished).length,completed=state.rows.filter(r=>r.finished&&!r.failed&&!r.cancelled).length,failed=state.rows.filter(r=>r.failed).length,current=state.rows.filter(r=>r.active);
- const downloading=current.length>1?'TikTok 短剧 · '+current.length+' 集下载中':current[0]?.platform+'下载中';
+ const downloading=current.length>1?current[0].platform+' · '+current.length+' 集下载中':current[0]?.platform+'下载中';
  $('status').textContent=state.notice||(state.resolving?'正在添加链接…':current.length?downloading+(state.paused?' · 完成后暂停队列':''):state.paused&&pending?'队列已暂停 · '+pending+' 项等待':!state.rows.length?'没有下载':completed+' 项完成'+(failed?' · '+failed+' 项未完成':''));
  $('status').classList.toggle('error',!!state.notice);$('pause').replaceChildren(icon(state.paused?'play':'pause'));$('pause').disabled=!state.busy&&!pending;
  $('pause').title=state.paused?'继续队列':'当前下载完成后暂停队列';$('pause').setAttribute('aria-label',$('pause').title);$('clear').disabled=!state.rows.some(r=>r.finished&&!r.active);
@@ -172,14 +172,19 @@ $('copy-extension-path').onclick=()=>extensionFolder('copyBrowserExtensionPath')
 $('forget-browser-sync').onclick=()=>call('forgetBrowserSync');
 function updateAddButton(){
  const button=$('submit');
- button.disabled=(addMode==='tiktok'&&!seriesPreview)||(addMode==='collection'&&!collectionPreview);
+ const links=selectedSeriesLinks(seriesPreview,$('netshort-range').value);
+ const netshort=addMode==='tiktok'&&seriesPreview?.source==='NetShort';
+ $('netshort-selection').hidden=!netshort;
+ $('netshort-range-error').hidden=!netshort||!!links;
+ if(netshort&&!links)$('netshort-range-error').textContent='请输入 1 到 '+seriesPreview.total+' 之间的集号或连续范围。';
+ button.disabled=(addMode==='tiktok'&&!links)||(addMode==='collection'&&!collectionPreview);
  const verb=state.paused?'加入 ':'下载 ';
  if(addMode==='collection'){
   button.textContent=collectionPreview?verb+collectionPreview.count+' 个作品':'下载合集';
   return;
  }
  button.textContent=addMode==='tiktok'
-  ? (seriesPreview?verb+seriesPreview.links.length+' 集':'下载分集')
+  ? (links?verb+links.length+' 集':'下载分集')
   : (state.paused?'加入队列':'添加并下载');
 }
 function reportTikTokLookup(message,error=false){
@@ -240,6 +245,7 @@ async function searchTikTokTitles(){
 }
 function scheduleTikTokLookup(){
  clearTimeout(lookupTimer);
+ $('netshort-range').value='';
  const revision=++lookupRevision;
  const text=$('tiktok-link').value.trim();
  seriesPreview=null;
@@ -251,7 +257,9 @@ function scheduleTikTokLookup(){
   const result=await api.action('tiktokSeries',text).catch(()=>({error:fallback}));
   if(revision!==lookupRevision||!$('add-dialog').open)return;
   seriesPreview=result?.series||null;
-  if(seriesPreview)reportTikTokLookup(seriesPreview.title+' · 共 '+seriesPreview.total+' 集'+
+  if(seriesPreview?.source==='NetShort')reportTikTokLookup(seriesPreview.title+' · 共 '+seriesPreview.total+
+    ' 集 · 官网开放 '+seriesPreview.official_count+' 集，缺少视频时尝试第三方片源 DramaFren。');
+  else if(seriesPreview)reportTikTokLookup(seriesPreview.title+' · 共 '+seriesPreview.total+' 集'+
     (seriesPreview.source?' · '+seriesPreview.source+' 公开片源 · 可下载 '+seriesPreview.links.length+' 集':''));
   else reportTikTokLookup(result?.error||fallback,true);
   updateAddButton();
@@ -300,6 +308,7 @@ for(const mode of addModes){
 $('collection-link').oninput=scheduleCollectionLookup;
 $('collection-retry').onclick=scheduleCollectionLookup;
 $('tiktok-link').oninput=scheduleTikTokLookup;
+$('netshort-range').oninput=updateAddButton;
 $('tiktok-retry').onclick=scheduleTikTokLookup;
 $('tiktok-title').oninput=resetTitleSearch;
 $('tiktok-find-title').onclick=searchTikTokTitles;
@@ -330,8 +339,9 @@ $('submit').onclick=()=>{
  let text=$('link-text').value.trim();
  const batch=addMode==='tiktok'?seriesPreview:null;
  if(addMode==='tiktok'){
-  if(!batch)return;
-  text=batch.links.join('\n');
+  const links=selectedSeriesLinks(batch,$('netshort-range').value);
+  if(!links)return;
+  text=links.join('\n');
  }else if(addMode==='hongguo'){
   const series=$('series').value.trim(),episode=Number($('episode').value);
   if(!/^\d{6,30}$/.test(series)||(!$('all').checked&&(!Number.isInteger(episode)||episode<1||episode>9999))){

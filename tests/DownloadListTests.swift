@@ -16,6 +16,21 @@ struct DownloadListTests {
         precondition(DownloadListEntry.grouped(rows, matching: "/10").map(\.id) == [.series("TikTok-123")])
         precondition(DownloadListEntry.grouped(rows, matching: "抖音").map(\.id) == [.task(unrelated.id)])
         precondition(DownloadListEntry.grouped([second], matching: "").map(\.id) == [.task(second.id)])
+        let netID = "2115297708412678145"
+        let links = (1...35).map { "https://netshort.com/episode/x-\(netID)-ep-\($0)" }
+        let ns = TikTokSeries(title: "日语版", total: 35, links: links, source: "NetShort", official_count: 13)
+        precondition(ns.selectedLinks("") == links)
+        precondition(ns.selectedLinks("14-35") == Array(links.suffix(22)))
+        precondition(ns.selectedLinks("14") == [links[13]])
+        for bad in ["14-36", "14-", "14-13", "0", "-1", "1 2"] {
+            precondition(ns.selectedLinks(bad) == nil)
+        }
+        let nsRows = [35, 2, 14].map { DownloadRow(platform: "NetShort 短剧", url: links[$0 - 1]) }
+        let mixed = DownloadListEntry.grouped(rows + nsRows, matching: "")
+        precondition(mixed.count == 3)
+        guard case let .series(key, nsGroup) = mixed.last else { preconditionFailure("Expected NetShort") }
+        precondition(key == "NetShort-" + netID)
+        precondition(nsGroup.orderedEpisodes.compactMap(\.episodeNumber) == [2, 14, 35])
         print("整剧合并、分集顺序和普通任务测试通过")
     }
 

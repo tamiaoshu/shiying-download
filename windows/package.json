@@ -1,7 +1,7 @@
 {
   "name": "shiying-download-windows",
   "productName": "黑喵下崽",
-  "version": "2.1.14",
+  "version": "2.1.16",
   "private": true,
   "main": "app/main.cjs",
   "description": "黑喵下崽 Windows 桌面版",

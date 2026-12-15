@@ -13,7 +13,8 @@ spec = importlib.util.spec_from_file_location('douk_engine', Path(__file__).with
 engine = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(engine)
 
-from Universal import links_from_text, download_one as download_website
+from Universal import links_from_text, netshort_from_text, download_one as download_website
+import NetShort
 from Channels import download_one as download_channels
 from TikTok import download_one as download_tiktok
 from TikTokSeries import existing_episode
@@ -81,8 +82,15 @@ def main():
         try:
             text = request.get('text', '').strip()
             public_source = dramago_page(text)
-            series = (lookup_dramago(public_source[0]) if public_source else
-                      lookup_series(text, use_browser=request.get('use_browser') == 'true'))
+            netshort = netshort_from_text(text)
+            if netshort:
+                series = NetShort.lookup_series(*netshort)
+            elif public_source:
+                series = lookup_dramago(public_source[0])
+            elif 'netshort.com/' in text.lower():
+                raise ValueError('请粘贴 NetShort 官网的分集页或全集目录链接。')
+            else:
+                series = lookup_series(text, use_browser=request.get('use_browser') == 'true')
         except ValueError as error:
             emit('error', message=str(error))
             return 1
@@ -137,6 +145,8 @@ def main():
             output = series_output_directory(output, url, series_title)
         elif platform == DRAMAGO:
             output = series_directory(output, 'DramaGo-' + dramago_page(url)[0], series_title)
+        elif platform == NetShort.PLATFORM:
+            output = series_directory(output, 'NetShort-' + NetShort.parse_page(url)[0], series_title or 'NetShort 短剧')
     emit('prepared', count=len(links), output=str(output), links=[{'platform': p, 'url': u} for p, u in links])
     results = []
     try:
@@ -155,6 +165,8 @@ def main():
                                              use_browser=request.get('use_browser', 'true') == 'true')
                 elif platform == DRAMAGO:
                     result = download_dramago(url, target, callback)
+                elif platform == NetShort.PLATFORM:
+                    result = NetShort.download_one(url, target, callback)
                 elif platform == '抖音':
                     result = engine.download_one(platform, url, target, max(1, int(request.get('timeout', 600))))
                 elif platform == '红果':
@@ -171,7 +183,8 @@ def main():
                         result = engine.download_one(platform, url, target, max(1, int(request.get('timeout', 600))))
                     except Exception:
                         result['error'] = '请先在 Chrome 登录抖音，再点“更新抖音登录”重试。'
-                result = publish(result, target, output)
+                if not (platform == NetShort.PLATFORM and result.get('reused')):
+                    result = publish(result, target, output)
                 results.append(result)
                 emit('result', index=index, result=result)
                 if result.get('status') == 'cancelled':

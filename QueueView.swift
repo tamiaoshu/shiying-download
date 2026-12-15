@@ -267,6 +267,7 @@ private struct AddLinksView: View {
     @State private var episode = "1"
     @State private var allEpisodes = false
     @State private var tiktokText = ""
+    @State private var netShortRange = ""
     @State private var lookupAttempt = 0
     @State private var lookupResult: (request: SeriesLookup, series: TikTokSeries)?
     @State private var lookupError: (request: SeriesLookup, message: String)?
@@ -306,7 +307,7 @@ private struct AddLinksView: View {
                   allEpisodes || Int(episode).map({ (1...9999).contains($0) }) == true else { return nil }
             return "hongguo://series/\(series)" + (allEpisodes ? "" : "?episode=\(episode)")
         case .tiktok:
-            return tiktokSeries?.links.joined(separator: "\n")
+            return tiktokSeries?.selectedLinks(netShortRange)?.joined(separator: "\n")
         case .collection:
             return videoCollection?.links.joined(separator: "\n")
         }
@@ -319,7 +320,8 @@ private struct AddLinksView: View {
         }
         if mode == .tiktok {
             guard let series = tiktokSeries else { return "下载分集" }
-            return model.paused ? "加入 \(series.links.count) 集" : "下载 \(series.links.count) 集"
+            guard let count = series.selectedLinks(netShortRange)?.count else { return "请检查集数" }
+            return model.paused ? "加入 \(count) 集" : "下载 \(count) 集"
         }
         return model.paused ? "加入队列" : "添加并下载"
     }
@@ -344,18 +346,30 @@ private struct AddLinksView: View {
             case .tiktok:
                 let request = lookup
                 tiktokTitleSearch
-                Text("粘贴 TikTok 任意一集，或你选定的 DramaGo 剧集页链接。")
+                Text("粘贴 NetShort、TikTok 任意一集的链接，或 DramaGo 剧集页链接。")
                     .font(.system(size: 12)).foregroundStyle(.secondary)
                 HStack {
-                    TextField("TikTok 或 DramaGo 短剧链接", text: $tiktokText)
+                    TextField("NetShort、TikTok 或 DramaGo 短剧链接", text: $tiktokText)
                         .textFieldStyle(.roundedBorder).focused($tiktokFocused)
-                        .accessibilityLabel("TikTok 或 DramaGo 短剧链接")
+                        .accessibilityLabel("NetShort、TikTok 或 DramaGo 短剧链接")
+                        .onChange(of: tiktokText) { netShortRange = "" }
                     Button("粘贴") { tiktokText = NSPasteboard.general.string(forType: .string) ?? "" }
                 }
                 Group {
                     if let series = tiktokSeries {
                         Text("\(series.title) · 共 \(series.total) 集").fontWeight(.medium)
-                        if let source = series.source {
+                        if series.source == "NetShort" {
+                            Text("官网开放 \(series.official_count ?? 0) 集，缺少视频时尝试第三方片源 DramaFren。")
+                                .foregroundStyle(.secondary)
+                            HStack {
+                                Text("下载集数")
+                                TextField("留空下载整剧，或输入 14、14-35", text: $netShortRange)
+                                    .textFieldStyle(.roundedBorder).accessibilityLabel("NetShort 下载集数")
+                                if series.selectedLinks(netShortRange) == nil {
+                                    Text("请输入 1 到 \(series.total) 之间的集数").foregroundStyle(.red)
+                                }
+                            }
+                        } else if let source = series.source {
                             Text("\(source) 公开片源 · 可下载 \(series.links.count) 集").foregroundStyle(.secondary)
                         }
                     } else if let error = lookupError, error.request == request {
@@ -385,9 +399,9 @@ private struct AddLinksView: View {
             HStack {
                 Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
                 Spacer()
-                if mode == .tiktok, let series = tiktokSeries, let first = series.links.first {
+                if mode == .tiktok, let series = tiktokSeries, let first = series.selectedLinks(netShortRange)?.first {
                     Button("试下一集") { model.enqueue(first, seriesTitle: series.title); dismiss() }
-                        .help("添加第一集，验证片源后再加入整剧")
+                        .help("添加所选范围的第一集，验证片源后再批量下载")
                 }
                 Button(submitLabel) {
                     guard let source else { return }
@@ -640,7 +654,7 @@ private struct DownloadSettingsView: View {
                     .disabled(!model.rows.contains { $0.failed && !$0.active && $0.tiktokSeriesID != nil })
                 Text("查找已保存的视频，避免重复下载。").font(.system(size: 12)).foregroundStyle(.secondary)
             }
-            Text("红果支持分享地址和剧集编号。TikTok 支持普通作品、短剧单集及整剧。")
+            Text("红果支持分享地址和剧集编号。NetShort、TikTok 支持短剧单集及整剧。")
                 .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack { Button("打开下载目录") { model.openFolder() }; Spacer(); Button("完成") { dismiss() }.keyboardShortcut(.defaultAction) }
         }.padding(26).frame(width: 540)
