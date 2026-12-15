@@ -14,7 +14,7 @@ import tempfile
 from urllib.parse import urlsplit, parse_qs, urlunsplit
 
 APP = Path.home() / 'Applications/DouK-Downloader'
-DEFAULT_OUTPUT = Path.home() / 'Downloads/拾影下载'
+DEFAULT_OUTPUT = Path.home() / 'Downloads/黑喵下崽'
 MEDIA = {'.mp4', '.mov', '.webm', '.jpg', '.jpeg', '.png', '.webp', '.gif'}
 URL_PATTERN = re.compile(r'https?://[^\s<>"\u3000，。；！？，、（）《》「」『』]+')
 
@@ -185,9 +185,9 @@ def download_one(platform, url, output, timeout):
 
 def main():
     """命令行与原生工具复用同一分流、校验、保存目录和下载记录。"""
-    parser = argparse.ArgumentParser(description='通过拾影下载保存多平台视频到本地。')
+    parser = argparse.ArgumentParser(description='通过黑喵下崽保存多平台视频到本地。')
     parser.add_argument('texts', nargs='*', help='作品链接或完整分享文本')
-    parser.add_argument('--output', type=Path, help='本次保存目录；默认使用拾影下载设置')
+    parser.add_argument('--output', type=Path, help='本次保存目录；默认使用黑喵下崽设置')
     parser.add_argument('--refresh-douyin-cookie', action='store_true', help='仅刷新本机 Chrome 的抖音登录')
     parser.add_argument('--timeout', type=int, default=600, help='抖音单链接超时秒数，其他平台采用各自的合理上限')
     parser.add_argument('--hongguo-series', help='红果剧集编号')
@@ -212,9 +212,14 @@ def main():
         parser.error('请同时指定 --hongguo-series。')
     if not texts:
         parser.error('请提供作品链接或完整分享文本。')
-    runner = Path.home() / 'Applications/拾影下载.app/Contents/Resources/Runner.py'
+    bundle = '黑喵下崽.app/Contents/Resources/Runner.py'
+    runner = Path.home() / 'Applications' / bundle
     if not runner.is_file():
-        raise RuntimeError('未找到拾影下载，请先安装本机应用。')
+        runner = Path('/Applications') / bundle
+    if not runner.is_file():
+        runner = Path.home() / 'Applications/拾影下载.app/Contents/Resources/Runner.py'
+    if not runner.is_file():
+        raise RuntimeError('未找到黑喵下崽，请先安装本机应用。')
     request = {'text': '\n'.join(texts), 'timeout': max(1, args.timeout)}
     if args.output:
         request['output'] = str(args.output.expanduser().resolve())

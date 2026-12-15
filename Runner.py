@@ -89,7 +89,14 @@ def main():
         emit('tiktok_series', **series)
         return 0
     if request.get('mode') == 'refresh':
-        engine.refresh_cookie()
+        try:
+            engine.refresh_cookie()
+        except FileNotFoundError:
+            emit('error', message='没有找到抖音下载组件配置，请先安装并初始化 DouK。')
+            return 1
+        except Exception:
+            emit('error', message='无法更新抖音登录，请检查 Chrome 默认个人资料的登录和访问授权。')
+            return 1
         emit('refreshed', message='抖音登录状态已从 Chrome 更新。')
         return 0
     if request.get('mode') == 'refresh_tiktok':
@@ -97,16 +104,16 @@ def main():
         try:
             cookies = site_cookie('tiktok.com')
         except Exception:
-            emit('error', message='未能读取默认浏览器的 TikTok 登录状态，请检查浏览器或钥匙串授权。')
+            emit('error', message='无法读取 TikTok 登录状态，请检查浏览器授权或导入的文件。')
             return 1
         names = {c.name for c in cookies if c.value}
         if any(k in names for k in ('sessionid', 'sessionid_ss', 'sid_tt', 'sid_guard')):
-            emit('refreshed', message='TikTok 登录状态已从默认浏览器同步。')
+            emit('refreshed', message='已检测到 TikTok 账号登录。')
             return 0
         if any(k in names for k in ('msToken', 'ttwid')):
-            emit('refreshed', message='已从默认浏览器读取 TikTok 网页会话（当前未检测到账号登录 Cookie）。')
+            emit('refreshed', message='已读取 TikTok 网页会话，尚未检测到账号登录。')
             return 0
-        emit('error', message='默认浏览器中未检测到有效的 TikTok 会话，请在浏览器打开 TikTok 播放任意视频后再试。')
+        emit('error', message='未检测到 TikTok 会话，请先登录，或检查导入的文件。')
         return 1
     links = links_from_text(request.get('text', ''), engine)
     if request.get('mode') == 'resolve':

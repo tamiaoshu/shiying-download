@@ -72,7 +72,7 @@ def download_one(platform,url,output,timeout):
     binary=TOOLS/'DouK'/'DouK-Downloader.exe'
     result={'platform':platform,'url':url,'status':'failed','files':[]}
     if not binary.is_file():
-        result['error']='缺少抖音下载组件，请重新安装拾影下载。';return result
+        result['error']='缺少抖音下载组件，请重新安装黑喵下崽。';return result
     output=Path(output);output.mkdir(parents=True,exist_ok=True)
     with private_runtime() as root:
         try:

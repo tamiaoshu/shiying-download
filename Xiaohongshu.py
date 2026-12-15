@@ -40,7 +40,7 @@ def note_from_state(state, note_id):
 
 class ShiyingXiaoHongShuIE(InfoExtractor):
     _VALID_URL = r'https?://(?:(?:www\.)?xiaohongshu\.com/(?:explore|discovery/item)/|(?:www\.)?xhslink\.(?:cn|com)/(?:[A-Za-z]/)?)(?P<id>[A-Za-z0-9]+)'
-    IE_DESC = '拾影小红书公开分享页'
+    IE_DESC = '黑喵小红书公开分享页'
 
     def _real_extract(self, url):
         display_id = self._match_id(url)

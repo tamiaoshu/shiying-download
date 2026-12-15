@@ -32,7 +32,7 @@ test('移动免安装版后仍使用同一扩展目录，目录只含扩展文�
  fs.cpSync(path.join(__dirname,'../browser-extension'),src,{recursive:true});
  fs.writeFileSync(path.join(src,'unrelated.txt'),'ignored');
  const folder=extensionFolder(src,data);
- assert.deepEqual(fs.readdirSync(folder).sort(),['manifest.json','popup.css','popup.html','popup.js']);
+ assert.deepEqual(fs.readdirSync(folder).sort(),['icon128.png','icon16.png','icon32.png','icon48.png','manifest.json','popup.css','popup.html','popup.js']);
  fs.renameSync(src,newSrc);
  assert.equal(extensionFolder(newSrc,data),folder);
  const file=path.join(folder,'popup.html');
@@ -106,9 +106,9 @@ test('扩展只在点击授权后读取当前网页配置的 Cookie',async()=>{
 test('扩展给出可区分的本机组件错误，保持授权按钮禁用',async()=>{
  const source=fs.readFileSync(path.join(__dirname,'../browser-extension/popup.js'),'utf8');
  const examples=[
-  ['Specified native messaging host not found.',/找不到拾影组件/],
+  ['Specified native messaging host not found.',/找不到黑喵组件/],
   ['Access to the specified native messaging host is forbidden.',/浏览器拒绝连接/],
-  ['Native host has exited.',/拾影组件未能响应/],
+  ['Native host has exited.',/黑喵组件未能响应/],
  ];
  for(const [error,expected] of examples){
   const status={},button={disabled:true};

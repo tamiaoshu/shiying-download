@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' file:; connect-src 'none'; object-src 'none'; base-uri 'none'"><title>拾影下载</title><link rel="stylesheet" href="style.css"></head>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' file:; connect-src 'none'; object-src 'none'; base-uri 'none'"><title>黑喵下崽</title><link rel="stylesheet" href="style.css"></head>
 <body>
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg"><defs>
 <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
@@ -53,7 +53,7 @@
   <summary>安装步骤与扩展文件夹</summary>
   <p id="extension-setup-status" role="status"></p>
   <ol class="muted">
-   <li>若未打开扩展管理页，请在地址栏输入<span id="manager-chrome"> <code>chrome://extensions</code>（Chrome）</span><span id="manager-edge"> <code>edge://extensions</code>（Edge）</span>。已有「拾影下载」时启用即可。</li>
+   <li>若未打开扩展管理页，请在地址栏输入<span id="manager-chrome"> <code>chrome://extensions</code>（Chrome）</span><span id="manager-edge"> <code>edge://extensions</code>（Edge）</span>。已有「黑喵下崽」或旧版「拾影下载」扩展时，启用即可。</li>
    <li>首次安装请开启「开发者模式」，点「加载已解压的扩展程序」。在文件夹选择框按 <kbd>Ctrl+V</kbd> 粘贴路径，确认选择该文件夹。</li>
    <li>装好后点下方的「同步 TikTok」或「同步抖音」。</li>
   </ol>
@@ -64,11 +64,11 @@
  <div class="setting-line" id="sync-actions">
   <button class="primary" id="sync-tiktok">同步 TikTok</button><button id="sync-douyin">同步抖音</button><button id="forget-browser-sync">清除同步</button>
  </div>
- <p class="muted">已装扩展可直接同步。在已登录的网页点右上角的拼图 → 拾影下载 → 授权并同步。扩展不会自动弹出。</p>
+ <p class="muted">已装扩展可直接同步。在已登录的网页点右上角的拼图 → 黑喵下崽 → 授权并同步。扩展不会自动弹出。</p>
  <p id="browser-sync-status" role="status"></p>
  <h3>备用方式 · 无需扩展</h3>
  <div class="setting-line"><button id="login-tiktok">应用内登录 TikTok</button><button id="login-douyin">应用内登录抖音</button></div>
- <p class="muted">在弹出的拾影窗口登录，确认可以播放后关闭该窗口，再重试一集。</p>
+ <p class="muted">在弹出的黑喵窗口登录，确认可以播放后关闭该窗口，再重试一集。</p>
  <details id="other-login"><summary>其他登录方式</summary>
   <label class="check"><input type="checkbox" id="use-browser">尝试读取这台 Windows 的 Chrome 登录状态</label><p class="muted">此选项不会安装扩展。应用内登录或使用扩展时无需勾选。</p><div class="setting-line"><button id="import-cookie">导入 Cookie 文件…</button><button id="clear-cookie">移除导入</button><span id="cookie-status" class="muted"></span></div></details><hr><p class="muted">红果支持剧集编号与指定单集。TikTok 和 DramaGo 支持从单集链接添加整剧。视频号、PineDrama 尚未接通。</p><p class="muted" id="version"></p></dialog>
 <template id="task-template"><article class="task" role="listitem"><div class="preview"><svg><use href="#icon-video"/></svg></div><div class="task-body"><div class="heading"><strong></strong><span class="success" hidden><svg><use href="#icon-check"/></svg><span class="sr-only">下载完成</span></span><span class="platform"></span></div><p class="source"></p><progress class="progress" hidden aria-label="正在下载"></progress><p class="detail"></p></div><div class="task-actions"></div></article></template>

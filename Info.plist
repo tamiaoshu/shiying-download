@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>zh-Hans</string>
 	<key>CFBundleDisplayName</key>
-	<string>拾影下载</string>
+	<string>黑喵下崽</string>
 	<key>CFBundleExecutable</key>
 	<string>ShiyingDownload</string>
 	<key>CFBundleIconFile</key>
@@ -17,13 +17,13 @@
 		<string>zh-Hans</string>
 	</array>
 	<key>CFBundleName</key>
-	<string>拾影下载</string>
+	<string>黑喵下崽</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>2.0.9</string>
+	<string>2.0.10</string>
 	<key>CFBundleVersion</key>
-	<string>15</string>
+	<string>16</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>NSHighResolutionCapable</key>
@@ -31,6 +31,6 @@
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSAppDataUsageDescription</key>
-	<string>启用浏览器会话时，拾影请求读取浏览器中的对应平台会话以下载你选择的视频。</string>
+	<string>启用浏览器会话时，黑喵请求读取浏览器中的对应平台会话以下载你选择的视频。</string>
 </dict>
 </plist>

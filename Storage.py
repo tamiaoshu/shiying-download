@@ -8,7 +8,7 @@ import subprocess
 from uuid import uuid4
 
 from Runtime import WINDOWS, SUPPORT, tool, quiet_options
-DEFAULT_OUTPUT = Path.home() / 'Downloads/拾影下载'
+DEFAULT_OUTPUT = Path.home() / 'Downloads/黑喵下崽'
 
 
 def saved_output():

@@ -1,10 +1,10 @@
 {
   "name": "shiying-download-windows",
-  "productName": "拾影下载",
-  "version": "2.1.13",
+  "productName": "黑喵下崽",
+  "version": "2.1.14",
   "private": true,
   "main": "app/main.cjs",
-  "description": "拾影下载 Windows 桌面版",
+  "description": "黑喵下崽 Windows 桌面版",
   "scripts": {
     "start": "electron .",
     "package": "node scripts/package.cjs",

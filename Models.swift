@@ -196,6 +196,9 @@ final class DownloadModel: ObservableObject {
     @Published var output: String
     @Published var busy = false
     @Published var refreshing = false
+    @Published var loginFeedback = ""
+    private var loginProgress = ""
+    let chromeApp = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome")
     @Published var resolving = 0
     @Published var paused = UserDefaults.standard.bool(forKey: "queuePaused")
     @Published var message = ""
@@ -222,9 +225,10 @@ final class DownloadModel: ObservableObject {
     let support: URL
 
     init() {
+        // 支持目录仍使用原名，沿用已保存的登录配置和下载历史。
         let name = isPreview ? "拾影下载预览版" : "拾影下载"
         support = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support/\(name)", isDirectory: true)
-        let fallback = NSHomeDirectory() + "/Downloads/\(name)"
+        let fallback = NSHomeDirectory() + (isPreview ? "/Downloads/黑喵下崽预览版" : "/Downloads/黑喵下崽")
         if let data = try? Data(contentsOf: support.appendingPathComponent("preferences.json")),
            let saved = try? JSONSerialization.jsonObject(with: data) as? [String: String] {
             output = saved["outputDirectory"] ?? fallback
@@ -253,7 +257,7 @@ final class DownloadModel: ObservableObject {
 
     var status: String {
         if isError && !message.isEmpty { return message }
-        if refreshing { return "正在从默认浏览器同步登录状态…" }
+        if refreshing { return loginProgress }
         if resolving > 0 { return "正在添加链接…" }
         let active = rows.filter(\.active)
         if let current = active.first {
@@ -295,7 +299,7 @@ final class DownloadModel: ObservableObject {
         let opened = NSWorkspace.shared.open(url)
         awaitingTikTokBrowserReturn = opened
         isError = !opened
-        message = opened ? "已在默认浏览器打开 TikTok，切回拾影时会核对本地分集。" : "未能打开默认浏览器。"
+        message = opened ? "已在默认浏览器打开 TikTok，切回黑喵下崽时会核对本地分集。" : "未能打开默认浏览器。"
     }
 
     func checkLocalTikTok(autoTriggered: Bool = false) {
@@ -604,9 +608,38 @@ final class DownloadModel: ObservableObject {
     }
     func remove(_ id: UUID) { stopDownload(id); rows.removeAll { $0.id == id }; persist(); runNext() }
     func clearCompleted() { rows.removeAll { $0.finished && !$0.active }; message = ""; persist() }
-    func refresh() {
-        guard !busy, !closing else { return }
-        refreshing = launch(["mode": "refresh"])
+    enum LoginSite: String { case tiktok = "TikTok", douyin = "抖音" }
+
+    func openLogin(_ site: LoginSite) {
+        let url = URL(string: site == .tiktok ? "https://www.tiktok.com/" : "https://www.douyin.com/")!
+        let workspace = NSWorkspace.shared
+        loginFeedback = site == .tiktok ? "登录后回到这里，点「检查 TikTok 登录」。" : "在 Chrome 默认个人资料中登录后，点「更新抖音登录」。"
+        guard let chromeApp else {
+            if !workspace.open(url) { loginFeedback = "无法打开浏览器，请手动打开网站登录。" }
+            return
+        }
+        workspace.open([url], withApplicationAt: chromeApp, configuration: .init()) { [weak self] _, error in
+            if error != nil {
+                DispatchQueue.main.async { self?.loginFeedback = "无法打开 Chrome，请手动打开网站登录。" }
+            }
+        }
+    }
+
+    // 仅在用户点击时调用已有登录检查。打开设置和切回应用都不触发读取。
+    func refreshLogin(_ site: LoginSite) {
+        guard !busy, !refreshing, !closing else { return }
+        if site == .tiktok {
+            guard useBrowserLogin || !cookieFile.isEmpty else {
+                loginFeedback = "请先开启浏览器登录或导入 Cookie 文件。"; return
+            }
+            if !cookieFile.isEmpty && !FileManager.default.isReadableFile(atPath: cookieFile) {
+                loginFeedback = "无法读取已导入的文件，请重新导入或移除。"; return
+            }
+        }
+        loginProgress = site == .tiktok ? "正在检查 TikTok 登录…" : "正在更新抖音登录…"
+        loginFeedback = ""
+        refreshing = launch(["mode": site == .tiktok ? "refresh_tiktok" : "refresh"])
+        if !refreshing { loginFeedback = message }
     }
     func shutdown() {
         closing = true
@@ -647,7 +680,7 @@ final class DownloadModel: ObservableObject {
         guard let runner = Bundle.main.url(forResource: "Runner", withExtension: "py"),
               let bytes = try? JSONSerialization.data(withJSONObject: payload),
               FileManager.default.isExecutableFile(atPath: python) else {
-            message = "未找到本机下载组件，请重新安装拾影下载。"; isError = true; return false
+            message = "未找到本机下载组件，请重新安装黑喵下崽。"; isError = true; return false
         }
         let download = DownloadProcess(row: row, seriesTitle: payload["series_title"] as? String)
         let task = download.task, input = Pipe(), outputPipe = Pipe()
@@ -686,7 +719,10 @@ final class DownloadModel: ObservableObject {
         downloads.removeValue(forKey: id)
         guard !closing else { return }
         busy = !downloads.isEmpty
-        if refreshing { refreshing = false }
+        if refreshing {
+            refreshing = false
+            if loginFeedback.isEmpty { loginFeedback = "登录检查未完成，请重试。" }
+        }
         if let index = rows.firstIndex(where: { $0.id == id }) {
             rows[index].active = false
             if !rows[index].finished {
@@ -720,9 +756,10 @@ final class DownloadModel: ObservableObject {
         guard !closing, downloads[id] != nil,
               let data = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any], let kind = data["event"] as? String else { return }
         guard let index = rows.firstIndex(where: { $0.id == id }) else {
-            if refreshing && kind == "refreshed" { message = "抖音登录状态已更新。" }
-            if refreshing && (kind == "cancelled" || kind == "error") {
-                isError = kind == "error"; message = data["message"] as? String ?? "操作未完成"
+            if refreshing && ["refreshed", "cancelled", "error"].contains(kind) {
+                loginFeedback = data["message"] as? String ?? "登录检查未完成，请重试。"
+                isError = kind == "error"
+                message = loginFeedback
             }
             return
         }

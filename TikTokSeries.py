@@ -183,7 +183,7 @@ def read_public_metadata(series_id, episode):
 
 def lookup_crawler_metadata(series_id, episode, *, use_browser):
     if not CRAWLER.is_file():
-        raise ValueError('缺少 TikTok 短剧组件，请重新安装拾影下载。')
+        raise ValueError('缺少 TikTok 短剧组件，请重新安装黑喵下崽。')
 
     with tempfile.TemporaryDirectory(prefix='shiying-tiktok-series-') as temp:
         args = [str(CRAWLER), '-json']

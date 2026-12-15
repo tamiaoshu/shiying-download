@@ -573,10 +573,22 @@ private struct DownloadHistoryView: View {
 
 private struct DownloadSettingsView: View {
     @ObservedObject var model: DownloadModel
+    private var loginHint: String {
+        if !model.cookieFile.isEmpty { return "TikTok 优先使用导入的 Cookie 文件。移除文件后可改用浏览器登录。" }
+        if !model.useBrowserLogin { return "已关闭浏览器登录。开启后可检查 TikTok 登录，或在下方导入文件。" }
+        if model.chromeApp == nil { return "未找到 Chrome。更新抖音登录需要 Chrome，TikTok 也可导入 Cookie 文件。" }
+        return "在 Chrome 登录后回来检查或更新。抖音使用默认个人资料，首次访问请按系统提示授权。"
+    }
     @Environment(\.dismiss) private var dismiss
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            Text("下载设置").font(.system(size: 21, weight: .semibold))
+        VStack(alignment: .leading, spacing: 15) {
+            HStack(spacing: 10) {
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 42, height: 42)
+                Text("下载设置").font(.system(size: 21, weight: .semibold))
+                Spacer()
+                Text("黑喵下崽 " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""))
+                    .font(.system(size: 12)).foregroundStyle(.secondary)
+            }
             VStack(alignment: .leading, spacing: 10) {
                 Text("统一保存位置").font(.system(size: 13, weight: .semibold))
                 HStack { Image(systemName: "folder"); Text(model.output).font(.system(size: 12)).lineLimit(2).textSelection(.enabled); Spacer(); Button("更改…") { model.chooseFolder() }.disabled(model.busy) }
@@ -584,31 +596,51 @@ private struct DownloadSettingsView: View {
                     .font(.system(size: 12)).foregroundStyle(.secondary)
             }
             Divider()
-            VStack(alignment: .leading, spacing: 11) {
-                Toggle("下载时尝试使用浏览器会话", isOn: $model.useBrowserLogin)
-                    .onChange(of: model.useBrowserLogin) { _, _ in model.savePreferences() }
-                Text("TikTok 网页能播放后，拾影仍需取得可用的下载会话。已保存的分集可以直接核对并复用。")
-                    .font(.system(size: 12)).foregroundStyle(.secondary)
-                HStack(spacing: 10) {
-                    Button("核对本地 TikTok 分集") { model.checkLocalTikTok() }
-                        .disabled(!model.rows.contains { $0.failed && !$0.active && $0.tiktokSeriesID != nil })
-                    Button("在默认浏览器打开 TikTok") { model.openTikTokInBrowser() }
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("登录状态").font(.system(size: 13, weight: .semibold))
+                    Spacer()
+                    Text(model.chromeApp != nil ? "Google Chrome · 无需扩展" : "系统默认浏览器")
+                        .font(.system(size: 12)).foregroundStyle(.secondary)
                 }
                 HStack(spacing: 10) {
-                    Button("更新抖音登录") { model.refresh() }.disabled(model.busy)
-                    Button("在默认浏览器打开抖音") { NSWorkspace.shared.open(URL(string: "https://www.douyin.com/")!) }
+                    Button("在浏览器登录 TikTok") { model.openLogin(.tiktok) }
+                    Button("在浏览器登录抖音") { model.openLogin(.douyin) }
+                }.disabled(model.refreshing)
+                Toggle("下载时使用浏览器登录状态", isOn: $model.useBrowserLogin)
+                    .onChange(of: model.useBrowserLogin) { _, _ in
+                        model.loginFeedback = ""
+                        model.savePreferences()
+                    }.disabled(model.refreshing)
+                HStack(spacing: 10) {
+                    Button("检查 TikTok 登录") { model.refreshLogin(.tiktok) }
+                        .disabled(!model.useBrowserLogin && model.cookieFile.isEmpty)
+                    Button("更新抖音登录") { model.refreshLogin(.douyin) }
+                        .disabled(model.chromeApp == nil)
+                }.disabled(model.busy)
+                HStack(spacing: 6) {
+                    if model.refreshing { ProgressView().controlSize(.small) }
+                    Text(model.refreshing ? model.status : (model.loginFeedback.isEmpty ? loginHint : model.loginFeedback))
+                        .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 HStack(spacing: 10) {
-                    Button("导入 cookies.txt…") { model.chooseCookieFile() }
+                    Button("导入 Cookie 文件…") { model.chooseCookieFile() }
                     if !model.cookieFile.isEmpty {
                         Text(URL(fileURLWithPath: model.cookieFile).lastPathComponent)
-                            .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                            .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                         Button("移除") { model.clearCookieFile() }.controlSize(.small)
+                    } else {
+                        Text("备用方式 · Netscape 格式 cookies.txt").font(.system(size: 11)).foregroundStyle(.secondary)
                     }
-                }
+                }.disabled(model.refreshing).onChange(of: model.cookieFile) { _, _ in model.loginFeedback = "" }
             }
             Divider()
-            Text("红果支持分享地址和剧集编号；TikTok 支持普通作品、短剧单集及整剧。视频号仍待连接验证。")
+            HStack {
+                Button("核对本地 TikTok 分集") { model.checkLocalTikTok() }
+                    .disabled(!model.rows.contains { $0.failed && !$0.active && $0.tiktokSeriesID != nil })
+                Text("查找已保存的视频，避免重复下载。").font(.system(size: 12)).foregroundStyle(.secondary)
+            }
+            Text("红果支持分享地址和剧集编号。TikTok 支持普通作品、短剧单集及整剧。")
                 .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack { Button("打开下载目录") { model.openFolder() }; Spacer(); Button("完成") { dismiss() }.keyboardShortcut(.defaultAction) }
         }.padding(26).frame(width: 540)

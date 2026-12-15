@@ -51,7 +51,7 @@ def service(kuaishou_cookie=''):
         yield
         return
     if not BINARY.is_file():
-        raise RuntimeError('缺少快手和视频号组件，请重新安装拾影下载。')
+        raise RuntimeError('缺少快手和视频号组件，请重新安装黑喵下崽。')
     # 独立工作目录保存临时记录。JSON 也是合法 YAML，避免增加应用依赖。
     with tempfile.TemporaryDirectory(prefix='shiying-channels-') as tmp:
         root = Path(tmp)
@@ -62,7 +62,7 @@ def service(kuaishou_cookie=''):
                       'skipInstallRootCert': True, 'hostname': '127.0.0.1', 'port': 2023},
             'mcp': {'enabled': False}, 'bridge': {'enabled': False},
             'db': {'type': 'sqlite', 'filepath': str(root / 'data.db')},
-            'download': {'dir': str(Path.home() / 'Downloads/拾影下载'), 'playDoneAudio': False,
+            'download': {'dir': str(Path.home() / 'Downloads/黑喵下崽'), 'playDoneAudio': False,
                          'maxRunning': 1, 'resourceConcurrency': 4, 'segmentConcurrency': 4,
                          'remoteServer': {'enabled': False}},
         }

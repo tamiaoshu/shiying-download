@@ -43,7 +43,7 @@ function openSiteLogin(domain,parent,target){
  const blockDownload=event=>event.preventDefault();
  profile.on('will-download',blockDownload);
  const page=new BrowserWindow({
-  title:'拾影下载 · 登录'+site.name,parent,width:1000,height:760,
+  title:'黑喵下崽 · 登录'+site.name,parent,width:1000,height:760,
   webPreferences:{session:profile,sandbox:true,contextIsolation:true,nodeIntegration:false},
  });
  // 只回传窗口是否正常加载。关窗后由主进程核对当前站点的登录状态。

@@ -9,14 +9,19 @@ const {shortDramaEpisode,groupedWork}=require('./series.js');
 const {playlistFromVideo}=require('./collection-page.cjs');
 const {siteForRequest,openSiteLogin,readSiteCookies}=require('./site-session.cjs');
 const {BrowserSync,registerBrowserHost,browserExecutable,extensionFolder}=require('./browser-sync.cjs');
-app.setName('拾影下载');
-if(!app.requestSingleInstanceLock())app.quit();
+app.setName('黑喵下崽');
+// 保留旧版应用目录、单实例锁和浏览器分区，改名不迁移个人数据。
 const support=process.env.SHIYING_DATA||path.join(app.getPath('appData'),'拾影下载');
 fs.mkdirSync(support,{recursive:true});
+if(process.platform==='win32'&&!app.commandLine.hasSwitch('user-data-dir')){
+ app.setPath('userData',support);
+ app.setPath('sessionData',support);
+}
+if(!app.requestSingleInstanceLock())app.quit();
 const runtime=path.join(app.isPackaged?process.resourcesPath:__dirname+'/..','runtime');
 const configFile=path.join(support,'preferences.json'),queueFile=path.join(support,'queue-windows.json');
 function read(file,fallback){try{return JSON.parse(fs.readFileSync(file,'utf8'));}catch{return fallback;}}
-let preferences={outputDirectory:path.join(app.getPath('downloads'),'拾影下载'),useBrowser:false,cookieFile:'',...read(configFile,{})};
+let preferences={outputDirectory:path.join(app.getPath('downloads'),'黑喵下崽'),useBrowser:false,cookieFile:'',...read(configFile,{})};
 let rows=read(queueFile,[]).map(r=>({...r,active:false,state:r.finished?r.state:'等待下载'}));
 // 旧版本没有保存暂停状态。升级时遇到失败和待下载并存的短剧，先等用户恢复。
 const failedDramaIDs=new Set(rows.filter(r=>r.failed).map(tiktokSeriesID).filter(Boolean));
@@ -252,7 +257,7 @@ async function prepareExtension(){
  const choice=preferences.syncBrowser;
  let folder;
  try{folder=extensionFolder(path.join(browserFiles,'extension'),support);}
- catch{return {error:'无法准备扩展文件。请完整解压拾影下载，检查原有扩展文件是否被修改后重试。'};}
+ catch{return {error:'无法准备扩展文件。请完整解压黑喵下崽，检查原有扩展文件是否被修改后重试。'};}
  let copied=false;
  try{clipboard.writeText(folder);copied=true;}catch{}
  const browser=await setupBrowser(choice);
@@ -284,7 +289,7 @@ async function action(type,value){
   const revision=++loginRevision,site=value==='tiktok.com'?'TikTok':'抖音';
   // 切换登录方式只取消等待，不让旧请求的超时提示覆盖新结果。
   browserSync.close();
-  browserSyncStatus='请在拾影窗口登录'+site+'，完成后关闭登录窗口。无需操作浏览器扩展。';
+  browserSyncStatus='请在黑喵窗口登录'+site+'，完成后关闭登录窗口。无需操作浏览器扩展。';
   update();
   const failedEpisode=value==='tiktok.com'?rows.find(row=>row.failed&&row.platform==='TikTok短剧'):null;
   try{
@@ -300,7 +305,7 @@ async function action(type,value){
      (paused?'请先重试一集，其他任务保持暂停。':'请先重试一集，确认能下载。'):'请重试下载。');
    }else{
     browserSyncStatus=result.loadFailed?site+' 登录页面加载失败。请检查应用网络，或改用浏览器扩展。'
-     :'尚未识别到'+site+' 应用内登录。请在拾影窗口完成登录后再关闭，或改用浏览器扩展。';
+     :'尚未识别到'+site+' 应用内登录。请在黑喵窗口完成登录后再关闭，或改用浏览器扩展。';
    }
   }catch{
    if(revision===loginRevision)browserSyncStatus=site+' 应用内登录未完成，请重新打开登录窗口。';
@@ -335,13 +340,13 @@ async function action(type,value){
     if(revision!==loginRevision||!browserSync.pending)break;
     const browserName=browser==='chrome'?'Google Chrome':browser==='edge'?'Microsoft Edge':'默认浏览器';
     browserSyncStatus='未能自动打开 '+browserName+'。同步仍在等待，请手动打开已登录的'+
-     (value==='tiktok.com'?' TikTok ':'抖音')+'网页，点拼图 → 拾影下载 → 授权并同步。';
+     (value==='tiktok.com'?' TikTok ':'抖音')+'网页，点拼图 → 黑喵下崽 → 授权并同步。';
     update();
    }
   }catch{
    if(revision!==loginRevision)break;
    browserSync.close();
-   browserSyncStatus='浏览器同步组件未启动。请完整解压拾影下载后重试，或使用下方的应用内登录。';
+   browserSyncStatus='浏览器同步组件未启动。请完整解压黑喵下崽后重试，或使用下方的应用内登录。';
    update();
   }
  }break;
@@ -349,7 +354,7 @@ async function action(type,value){
  case 'openBrowserExtension':case 'copyBrowserExtensionPath':{
   let folder;
   try{folder=extensionFolder(path.join(browserFiles,'extension'),support);}
-  catch{return '无法准备扩展文件夹。请检查拾影是否完整解压，或使用独立扩展包。';}
+  catch{return '无法准备扩展文件夹。请检查黑喵是否完整解压，或使用独立扩展包。';}
   if(type==='copyBrowserExtensionPath'){
    clipboard.writeText(folder);
    return '路径已复制。请在浏览器选择扩展文件夹时粘贴。';
@@ -399,7 +404,7 @@ async function action(type,value){
  return snapshot();
 }
 app.whenReady().then(()=>{
- win=new BrowserWindow({width:960,height:650,minWidth:800,minHeight:520,title:'拾影下载',icon:path.join(__dirname,'icon.png'),backgroundColor:'#292929',webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+ win=new BrowserWindow({width:960,height:650,minWidth:800,minHeight:520,title:'黑喵下崽',icon:path.join(__dirname,'icon.png'),backgroundColor:'#292929',webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
  win.webContents.on('will-navigate',event=>event.preventDefault());win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  win.webContents.session.setPermissionRequestHandler((contents,permission,callback)=>callback(false));
  const page=pathToFileURL(path.join(__dirname,'index.html')).href;

@@ -90,7 +90,7 @@ function render(next){
  $('status').classList.toggle('error',!!state.notice);$('pause').replaceChildren(icon(state.paused?'play':'pause'));$('pause').disabled=!state.busy&&!pending;
  $('pause').title=state.paused?'继续队列':'当前下载完成后暂停队列';$('pause').setAttribute('aria-label',$('pause').title);$('clear').disabled=!state.rows.some(r=>r.finished&&!r.active);
  $('output').textContent=state.preferences.outputDirectory;$('choose-folder').disabled=state.busy;$('use-browser').checked=state.preferences.useBrowser;
- $('cookie-status').textContent=state.preferences.cookieFile?'已导入本机文件':'';$('clear-cookie').disabled=!state.preferences.cookieFile;$('version').textContent='拾影下载 '+state.version+' · Windows 版';
+ $('cookie-status').textContent=state.preferences.cookieFile?'已导入本机文件':'';$('clear-cookie').disabled=!state.preferences.cookieFile;$('version').textContent='黑喵下崽 '+state.version+' · Windows 版';
  $('browser-sync-status').textContent=state.browserSyncStatus||'';
  $('sync-browser').value=state.preferences.syncBrowser||'default';
  updateAddButton();if($('history-dialog').open)renderHistory();

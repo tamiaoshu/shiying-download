@@ -1,22 +1,26 @@
-# 拾影下载
+# 黑喵下崽
 
-适用于 Windows 和 Apple 芯片 Mac 的本地视频下载工具。
+原「拾影下载」，适用于 Windows 和 Apple 芯片 Mac 的本地视频下载工具。
+
+**[打开正式版下载页](https://tamiaoshu.github.io/shiying-download/)**
 
 ## 下载安装
 
 | 系统 | 推荐下载 | 其他下载 |
 | --- | --- | --- |
-| Windows 10 / 11 · x64 | [2.1.13 安装程序 EXE](https://github.com/tamiaoshu/shiying-download/releases/download/windows-v2.1.13/ShiyingDownload-2.1.13-Windows-x64-Setup.exe) | [免安装 ZIP](https://github.com/tamiaoshu/shiying-download/releases/download/windows-v2.1.13/ShiyingDownload-2.1.13-Windows-x64-Portable.zip) · [校验值](https://github.com/tamiaoshu/shiying-download/releases/download/windows-v2.1.13/SHA256SUMS-Windows-2.1.13.txt) |
-| macOS 14 及以上 · Apple 芯片 | [2.0.9 安装程序 DMG](https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.9/ShiyingDownload-2.0.9-macOS-arm64.dmg) | [备用 ZIP](https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.9/ShiyingDownload-2.0.9-macOS-arm64.zip) · [校验值](https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.9/SHA256SUMS-macOS.txt) |
-| Windows · Chrome / Edge 扩展 | [1.0.2 扩展 ZIP](https://github.com/tamiaoshu/shiying-download/releases/download/windows-v2.1.13/ShiyingBrowserExtension-1.0.2.zip) | [安装说明](windows/README.md#本机登录) |
+| Windows 10 / 11 · x64 | [2.1.14 安装程序 EXE](https://github.com/tamiaoshu/shiying-download/releases/download/windows-v2.1.14/HeiMiao-2.1.14-Windows-x64-Setup.exe) | [免安装 ZIP](https://github.com/tamiaoshu/shiying-download/releases/download/windows-v2.1.14/HeiMiao-2.1.14-Windows-x64-Portable.zip) · [校验值](https://github.com/tamiaoshu/shiying-download/releases/download/windows-v2.1.14/SHA256SUMS-Windows-2.1.14.txt) |
+| macOS 14 及以上 · Apple 芯片 | [2.0.10 安装程序 DMG](https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.10/HeiMiao-2.0.10-macOS-arm64.dmg) | [备用 ZIP](https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.10/HeiMiao-2.0.10-macOS-arm64.zip) · [校验值](https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.10/SHA256SUMS-macOS-2.0.10.txt) |
+| Windows · Chrome / Edge 扩展 | [1.0.3 扩展 ZIP](https://github.com/tamiaoshu/shiying-download/releases/download/windows-v2.1.14/HeiMiaoBrowserExtension-1.0.3.zip) | [安装说明](windows/README.md#本机登录) |
 
-升级前请退出拾影。Windows 用户运行安装程序，或完整解压免安装版后打开 `ShiyingDownload.exe`。Mac 用户打开 DMG，把拾影拖入「应用程序」或替换原位置的旧版。
+升级前请退出旧版。Windows 用户运行安装程序，或完整解压免安装版后打开 `ShiyingDownload.exe`。Mac 用户打开 DMG，把「黑喵下崽」拖入「应用程序」。新版沿用原有数据，请勿同时启动「拾影下载」和「黑喵下崽」。
 
-首次同步浏览器登录时，在 Windows 版的「下载设置」选择 Chrome 或 Edge，点「安装浏览器扩展」，在浏览器中完成确认。手动安装时解压扩展 ZIP，选择直接包含 `manifest.json` 的 `ShiyingBrowserExtension` 文件夹。安装后回到拾影，选择要同步的网站。
+首次同步浏览器登录时，在 Windows 版的「下载设置」选择 Chrome 或 Edge，点「安装浏览器扩展」，在浏览器中完成确认。手动安装时解压扩展 ZIP，选择直接包含 `manifest.json` 的 `HeiMiaoBrowserExtension` 文件夹。安装后回到黑喵下崽，选择要同步的网站。已经安装的「拾影下载」扩展仍可使用。
+
+Mac 在「下载设置 → 登录状态」优先使用外部 Chrome，无需安装扩展。登录后，回到应用点「检查 TikTok 登录」或「更新抖音登录」。更新抖音时请使用 Chrome 默认个人资料。
 
 Windows 安装程序未做发布者签名，Mac 包使用固定本地签名，未经 Apple 公证。可通过表内的 SHA-256 校验值核对文件。
 
-Mac 发布包内含 Python、Node.js、FFmpeg、FFprobe 和 TikTok 短剧组件。使用抖音或快手等功能仍需对应的 DouK 或 wx_channels_download 组件。若需要借用 Chrome 会话，请在「系统设置 → 隐私与安全性 → 文件与文件夹」检查拾影对 Google Chrome 的授权。
+Mac 发布包内含 Python、Node.js、FFmpeg、FFprobe 和 TikTok 短剧组件。使用抖音或快手等功能仍需对应的 DouK 或 wx_channels_download 组件。若需要借用 Chrome 会话，请在「系统设置 → 隐私与安全性 → 文件与文件夹」检查黑喵下崽对 Google Chrome 的授权。
 
 ## 构建 macOS 版
 
@@ -26,11 +30,13 @@ Mac 发布包内含 Python、Node.js、FFmpeg、FFprobe 和 TikTok 短剧组件�
 ./build.sh
 ```
 
-首次构建会从 `requirements.txt` 和 Node 锁文件安装依赖。产物在 `build/拾影下载.app`。本机组件依照现有项目配置安装。运行 `./build.sh --install` 可安装到本机应用目录。
+运行 `swift Icon.swift` 可从 `AppIcon.png` 生成 Mac、Windows、扩展和下载页图标。
 
-需要跨版本保留 macOS 隐私授权时，通过 `SHIYING_SIGN_IDENTITY` 指定拾影的固定代码签名身份。更换签名或电脑后，可能需要在系统设置中重新授权。安装器会检查新版是否符合已安装版本的签名要求。
+首次构建会从 `requirements.txt` 和 Node 锁文件安装依赖。产物在 `build/黑喵下崽.app`。本机组件依照现有项目配置安装。运行 `./build.sh --install` 可安装到本机应用目录。
 
-发布构建时将 `SHIYING_MAC_RUNTIME` 指向独立的运行目录。其 `bin/` 下需要可重定位的 `python3.11`、`node`、`ffmpeg`、`ffprobe` 和 `tiktok_crawler`，`lib/python3.11/` 下需要标准库和相应的 browser-cookie3、lz4 依赖。运行目录会整体打包，须只包含分发所需的程序、依赖和许可。2.0.9 的组件版本和构建选项见包内 `Contents/Resources/runtime/licenses/SOURCES.txt`。
+需要跨版本保留 macOS 隐私授权时，通过 `SHIYING_SIGN_IDENTITY` 指定黑喵下崽的固定代码签名身份。更换签名或电脑后，可能需要在系统设置中重新授权。安装器会检查新版是否符合已安装版本的签名要求。
+
+发布构建时将 `SHIYING_MAC_RUNTIME` 指向独立的运行目录。其 `bin/` 下需要可重定位的 `python3.11`、`node`、`ffmpeg`、`ffprobe` 和 `tiktok_crawler`，`lib/python3.11/` 下需要标准库和相应的 browser-cookie3、lz4 依赖。运行目录会整体打包，须只包含分发所需的程序、依赖和许可。2.0.10 的组件版本和构建选项见包内 `Contents/Resources/runtime/licenses/SOURCES.txt`。
 
 ## 下载列表
 

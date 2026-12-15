@@ -1,10 +1,10 @@
 #!/bin/zsh
 set -eu
 cd "$(dirname "$0")"
-app='build/拾影下载.app'
+app='build/黑喵下崽.app'
 sign_identity="${SHIYING_SIGN_IDENTITY:--}"
 if [[ "${1:-}" == '--preview' ]]; then
-  app='build/拾影下载预览版.app'
+  app='build/黑喵下崽预览版.app'
 fi
 if [[ ! -d vendor/yt_dlp ]]; then
   "${SHIYING_PYTHON:-$HOME/.hermes/hermes-agent/venv/bin/python3}" -m pip install --target vendor -r requirements.txt
@@ -17,8 +17,8 @@ swiftc -parse-as-library -O -target arm64-apple-macosx14.0 -framework SwiftUI -f
 cp Info.plist "$app/Contents/Info.plist"
 if [[ "${1:-}" == '--preview' ]]; then
   /usr/libexec/PlistBuddy -c 'Set CFBundleIdentifier local.hermes.shiying-download.preview' "$app/Contents/Info.plist"
-  /usr/libexec/PlistBuddy -c 'Set CFBundleName 拾影下载预览版' "$app/Contents/Info.plist"
-  /usr/libexec/PlistBuddy -c 'Set CFBundleDisplayName 拾影下载预览版' "$app/Contents/Info.plist"
+  /usr/libexec/PlistBuddy -c 'Set CFBundleName 黑喵下崽预览版' "$app/Contents/Info.plist"
+  /usr/libexec/PlistBuddy -c 'Set CFBundleDisplayName 黑喵下崽预览版' "$app/Contents/Info.plist"
 fi
 cp AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 cp Runner.py "$app/Contents/Resources/Runner.py"
@@ -49,9 +49,13 @@ fi
 codesign --force --deep --sign "$sign_identity" "$app"
 if [[ "${1:-}" == '--install' ]]; then
   install_dir="${SHIYING_INSTALL_DIRECTORY:-$HOME/Applications}"
-  destination="$install_dir/拾影下载.app"
-  if [[ -d "$destination" ]]; then
-    installed_requirement=$(codesign --display --requirements - "$destination" 2>/dev/null || true)
+  destination="$install_dir/黑喵下崽.app"
+  installed="$destination"
+  if [[ ! -e "$installed" && -d "$install_dir/拾影下载.app" ]]; then
+    installed="$install_dir/拾影下载.app"
+  fi
+  if [[ -d "$installed" ]]; then
+    installed_requirement=$(codesign --display --requirements - "$installed" 2>/dev/null || true)
     if [[ "$installed_requirement" == 'designated => '* ]]; then
       # Privacy authorizations identify installed releases by their code requirement.
       if ! codesign --verify --test-requirement "=${installed_requirement#designated => }" "$app"; then
@@ -62,15 +66,15 @@ if [[ "${1:-}" == '--install' ]]; then
   fi
   mkdir -p "$install_dir" .backups
   stage=$(mktemp -d "$install_dir/.shiying-install.XXXXXX")
-  ditto "$app" "$stage/拾影下载.app"
-  codesign --verify --deep --strict "$stage/拾影下载.app"
+  ditto "$app" "$stage/黑喵下崽.app"
+  codesign --verify --deep --strict "$stage/黑喵下崽.app"
   backup=''
-  if [[ -e "$destination" ]]; then
+  if [[ -e "$installed" ]]; then
     backup=$(mktemp -d .backups/before-install.XXXXXX)
-    mv "$destination" "$backup/拾影下载.app"
+    mv "$installed" "$backup/${installed:t}"
   fi
-  if ! mv "$stage/拾影下载.app" "$destination"; then
-    if [[ -n "$backup" ]]; then mv "$backup/拾影下载.app" "$destination"; fi
+  if ! mv "$stage/黑喵下崽.app" "$destination"; then
+    if [[ -n "$backup" ]]; then mv "$backup/${installed:t}" "$installed"; fi
     exit 1
   fi
   rmdir "$stage"

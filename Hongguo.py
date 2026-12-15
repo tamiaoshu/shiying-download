@@ -19,7 +19,7 @@ def download_one(platform, url, output, callback, use_browser=True):
     output.mkdir(parents=True, exist_ok=True)
     result = {'platform': platform, 'url': url, 'status': 'failed', 'files': []}
     if not (BACKEND / 'node_modules/axios/package.json').is_file():
-        result['error'] = '缺少红果下载组件，请重新安装拾影下载。'
+        result['error'] = '缺少红果下载组件，请重新安装黑喵下崽。'
         return result
     with tempfile.TemporaryDirectory(prefix='shiying-hongguo-run-') as tmp:
         root = Path(tmp)

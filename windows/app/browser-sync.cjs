@@ -32,7 +32,7 @@ function extensionFolder(source,support){
  const folder=path.join(support,'BrowserExtension-'+manifest.version);
  fs.mkdirSync(folder,{recursive:true});
  if(!fs.lstatSync(folder).isDirectory())throw Error('扩展目录无效');
- for(const name of ['manifest.json','popup.html','popup.js','popup.css']){
+ for(const name of ['manifest.json','popup.html','popup.js','popup.css','icon16.png','icon32.png','icon48.png','icon128.png']){
   const src=path.join(source,name),dest=path.join(folder,name);
   const existing=fs.lstatSync(dest,{throwIfNoEntry:false});
   if(!existing)fs.copyFileSync(src,dest,fs.constants.COPYFILE_EXCL);
@@ -126,7 +126,7 @@ class BrowserSync {
     this.onStatus('同步已过期，请重新发起。');
    },ticketLifetime);
    pending.timeout.unref();
-   this.onStatus('请在 5 分钟内到'+sites[domain]+' 网页点拼图 → 拾影下载 → 授权并同步。拼图里没有拾影时，请点「安装浏览器扩展」。');
+   this.onStatus('请在 5 分钟内到'+sites[domain]+' 网页点拼图 → 黑喵下崽 → 授权并同步。拼图里没有黑喵时，请点「安装浏览器扩展」。');
   }catch(error){
    if(this.pending===pending)this.close();
    throw error;

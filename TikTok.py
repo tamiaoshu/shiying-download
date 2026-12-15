@@ -72,7 +72,7 @@ def crawler_error(message):
     if 'read cookies from' in message and any(
         reason in message for reason in ('operation not permitted', 'permission denied', 'access is denied')
     ):
-        return '浏览器权限', '拾影无法读取浏览器会话，系统拒绝了访问。'
+        return '浏览器权限', '黑喵无法读取浏览器会话，系统拒绝了访问。'
     if any(word in message for word in ('disallowed media url', 'disallowed host', 'invalid https media url')):
         return '地址', '视频地址或跳转域名不受当前组件支持，下载已停止。'
     if any(word in message for word in ('no episode', 'no downloadable', 'status 102',
@@ -165,7 +165,7 @@ def download_one(platform, url, output, callback, *, engine, use_browser=True):
     result = {'platform': platform, 'url': original_url, 'status': 'failed', 'files': []}
     output.mkdir(parents=True, exist_ok=True)
     if not CRAWLER.is_file():
-        result['error'] = '缺少 TikTok 短剧组件，请重新安装拾影下载。'
+        result['error'] = '缺少 TikTok 短剧组件，请重新安装黑喵下崽。'
         return result
     name = (f'TikTok短剧-{drama[1]}-第{drama[2]}集.mp4' if drama else
             'TikTok-' + re.sub(r'[^\w-]', '', urlsplit(url).path.rstrip('/').split('/')[-1]) + '.mp4')
