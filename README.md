@@ -1,22 +1,22 @@
 # 拾影下载
 
-拾影是本地视频下载工具。macOS 版使用 SwiftUI，Windows 版构建说明见 [windows/README.md](windows/README.md)。
+适用于 Windows 和 Apple 芯片 Mac 的本地视频下载工具。
 
 ## 下载安装
 
-| 系统 | 安装包 | 其他下载 |
+| 系统 | 推荐下载 | 其他下载 |
 | --- | --- | --- |
-| macOS 14 及以上 · Apple 芯片 | [2.0.9 DMG](https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.9/ShiyingDownload-2.0.9-macOS-arm64.dmg) | [ZIP](https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.9/ShiyingDownload-2.0.9-macOS-arm64.zip) · [说明和校验值](https://github.com/tamiaoshu/shiying-download/releases/tag/macos-v2.0.9) |
-| Windows 10/11 · x64 | [2.1.10 安装程序](https://github.com/tamiaoshu/shiying-download/releases/download/windows-v2.1.10/ShiyingDownload-2.1.10-Windows-x64-Setup.exe) | [免安装 ZIP](https://github.com/tamiaoshu/shiying-download/releases/download/windows-v2.1.10/ShiyingDownload-2.1.10-Windows-x64-Portable.zip) · [扩展和校验值](https://github.com/tamiaoshu/shiying-download/releases/tag/windows-v2.1.10) |
-| Windows · Chrome / Edge 扩展 | [浏览器扩展 1.0.2 ZIP（约 3 KB）](https://github.com/tamiaoshu/shiying-download/releases/download/windows-v2.1.13/ShiyingBrowserExtension-1.0.2.zip) | [扩展源码文件夹](windows/browser-extension) · [安装说明](windows/README.md#本机登录) |
+| Windows 10 / 11 · x64 | [2.1.13 安装程序 EXE](https://github.com/tamiaoshu/shiying-download/releases/download/windows-v2.1.13/ShiyingDownload-2.1.13-Windows-x64-Setup.exe) | [免安装 ZIP](https://github.com/tamiaoshu/shiying-download/releases/download/windows-v2.1.13/ShiyingDownload-2.1.13-Windows-x64-Portable.zip) · [校验值](https://github.com/tamiaoshu/shiying-download/releases/download/windows-v2.1.13/SHA256SUMS-Windows-2.1.13.txt) |
+| macOS 14 及以上 · Apple 芯片 | [2.0.9 安装程序 DMG](https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.9/ShiyingDownload-2.0.9-macOS-arm64.dmg) | [备用 ZIP](https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.9/ShiyingDownload-2.0.9-macOS-arm64.zip) · [校验值](https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.9/SHA256SUMS-macOS.txt) |
+| Windows · Chrome / Edge 扩展 | [1.0.2 扩展 ZIP](https://github.com/tamiaoshu/shiying-download/releases/download/windows-v2.1.13/ShiyingBrowserExtension-1.0.2.zip) | [安装说明](windows/README.md#本机登录) |
 
-手动安装扩展时，先解压扩展 ZIP，再在浏览器的「加载已解压的扩展程序」中选择直接包含 `manifest.json` 的 `ShiyingBrowserExtension` 文件夹。请保留该文件夹。
+升级前请退出拾影。Windows 用户运行安装程序，或完整解压免安装版后打开 `ShiyingDownload.exe`。Mac 用户打开 DMG，把拾影拖入「应用程序」或替换原位置的旧版。
 
-首次使用 Chrome 或 Edge 同步登录时，可试用 [Windows 2.1.13 预览版](https://github.com/tamiaoshu/shiying-download/releases/tag/windows-v2.1.13)。在「下载设置」选择浏览器，点「安装浏览器扩展」，按指引在浏览器中确认。暂停队列后可单独重试一集并检查具体错误。[2.1.11 预览版](https://github.com/tamiaoshu/shiying-download/releases/tag/windows-v2.1.11) 仍可下载，上表保留正式版入口。
+首次同步浏览器登录时，在 Windows 版的「下载设置」选择 Chrome 或 Edge，点「安装浏览器扩展」，在浏览器中完成确认。手动安装时解压扩展 ZIP，选择直接包含 `manifest.json` 的 `ShiyingBrowserExtension` 文件夹。安装后回到拾影，选择要同步的网站。
 
-升级前先退出拾影。Mac 请将应用拖到「应用程序」或替换原位置的旧版。Mac 包使用固定本地签名，未经 Apple 公证。Windows 安装程序未做发布者签名。请在发布页核对 SHA-256。
+Windows 安装程序未做发布者签名，Mac 包使用固定本地签名，未经 Apple 公证。可通过表内的 SHA-256 校验值核对文件。
 
-Mac 发布包内含 Python、Node.js、FFmpeg、FFprobe 和 TikTok 短剧组件。使用抖音或快手等功能仍需对应的 DouK 或 wx_channels_download 组件。若需要借用 Chrome 会话，请在「系统设置 → 隐私与安全性 → 文件与文件夹 → 拾影下载」检查 Google Chrome 授权。Windows 可在下载设置中同步 Chrome 或 Edge 登录，见 [Windows 使用说明](windows/README.md)。
+Mac 发布包内含 Python、Node.js、FFmpeg、FFprobe 和 TikTok 短剧组件。使用抖音或快手等功能仍需对应的 DouK 或 wx_channels_download 组件。若需要借用 Chrome 会话，请在「系统设置 → 隐私与安全性 → 文件与文件夹」检查拾影对 Google Chrome 的授权。
 
 ## 构建 macOS 版
 
