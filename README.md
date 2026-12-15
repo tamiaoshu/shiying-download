@@ -8,6 +8,9 @@
 | --- | --- | --- |
 | macOS 14 及以上 · Apple 芯片 | [2.0.9 DMG](https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.9/ShiyingDownload-2.0.9-macOS-arm64.dmg) | [ZIP](https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.9/ShiyingDownload-2.0.9-macOS-arm64.zip) · [说明和校验值](https://github.com/tamiaoshu/shiying-download/releases/tag/macos-v2.0.9) |
 | Windows 10/11 · x64 | [2.1.10 安装程序](https://github.com/tamiaoshu/shiying-download/releases/download/windows-v2.1.10/ShiyingDownload-2.1.10-Windows-x64-Setup.exe) | [免安装 ZIP](https://github.com/tamiaoshu/shiying-download/releases/download/windows-v2.1.10/ShiyingDownload-2.1.10-Windows-x64-Portable.zip) · [扩展和校验值](https://github.com/tamiaoshu/shiying-download/releases/tag/windows-v2.1.10) |
+| Windows · Chrome / Edge 扩展 | [浏览器扩展 1.0.2 ZIP（约 3 KB）](https://github.com/tamiaoshu/shiying-download/releases/download/windows-v2.1.13/ShiyingBrowserExtension-1.0.2.zip) | [扩展源码文件夹](windows/browser-extension) · [安装说明](windows/README.md#本机登录) |
+
+手动安装扩展时，先解压扩展 ZIP，再在浏览器的「加载已解压的扩展程序」中选择直接包含 `manifest.json` 的 `ShiyingBrowserExtension` 文件夹。请保留该文件夹。
 
 首次使用 Chrome 或 Edge 同步登录时，可试用 [Windows 2.1.13 预览版](https://github.com/tamiaoshu/shiying-download/releases/tag/windows-v2.1.13)。在「下载设置」选择浏览器，点「安装浏览器扩展」，按指引在浏览器中确认。暂停队列后可单独重试一集并检查具体错误。[2.1.11 预览版](https://github.com/tamiaoshu/shiying-download/releases/tag/windows-v2.1.11) 仍可下载，上表保留正式版入口。
 
