@@ -10,7 +10,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from Runtime import WINDOWS, site_cookie, process_options, stop_process
 
-CRAWLER = Path(os.environ.get('SHIYING_TIKTOK', '/Users/mac/Applications/TikTok-Crawler/tiktok_crawler'))
+CRAWLER = Path(os.environ.get('SHIYING_TIKTOK', Path.home() / 'Applications/TikTok-Crawler/tiktok_crawler'))
 
 
 def resolve_short_link(url):

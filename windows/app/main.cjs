@@ -177,7 +177,7 @@ async function startDownload(row,seriesID,seriesTitle){
   if(event.event==='stage')row.state=event.message;
   if(event.event==='progress'){row.bytes=event.downloaded;row.speed=event.speed;row.state='正在下载';}
   if(event.event==='result'){
-   row.files=event.result.files||[];row.cancelled=event.result.status==='cancelled';row.failed=event.result.status!=='success'&&!row.cancelled;row.finished=true;row.state=row.cancelled?'已停止':row.failed?(event.result.error||'下载未完成，可重试'):'下载完成';
+   row.files=event.result.files||[];row.cancelled=event.result.status==='cancelled';row.failed=event.result.status!=='success'&&!row.cancelled;row.finished=true;row.state=row.cancelled?'已停止':row.failed?(event.result.error||'下载未完成，可重试'):event.result.reused?'已复用本地文件':'下载完成';
    if(row.failed&&event.result.error_code==='rate_limited'){paused=true;notice='片源限流，队列已暂停。';}
    if(row.failed&&event.result.error_code==='session_required'&&seriesID){
     for(const pending of rows){

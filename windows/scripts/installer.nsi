@@ -1,6 +1,12 @@
 Unicode True
 !include "MUI2.nsh"
 Name "拾影下载"
+VIProductVersion "${VERSION}.0"
+VIAddVersionKey "ProductName" "拾影下载"
+VIAddVersionKey "FileDescription" "拾影下载 Windows 安装程序"
+VIAddVersionKey "FileVersion" "${VERSION}"
+VIAddVersionKey "ProductVersion" "${VERSION}"
+VIAddVersionKey "LegalCopyright" "Shiying"
 Icon "${ICONFILE}"
 OutFile "${OUTFILE}"
 InstallDir "$LOCALAPPDATA\Programs\ShiyingDownload"

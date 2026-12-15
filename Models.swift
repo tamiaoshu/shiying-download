@@ -208,7 +208,16 @@ final class DownloadModel: ObservableObject {
     private var downloads: [UUID: DownloadProcess] = [:]
     private var closing = false
     private var resolvers: [UUID: Process] = [:]
-    let python = "/Users/mac/.hermes/hermes-agent/venv/bin/python3"
+    private let runtimeBin = Bundle.main.resourceURL?.appendingPathComponent("runtime/bin", isDirectory: true)
+    private var bundledPython: String? {
+        guard let path = runtimeBin?.appendingPathComponent("python3.11").path,
+              FileManager.default.isExecutableFile(atPath: path) else { return nil }
+        return path
+    }
+    var python: String {
+        bundledPython ?? ProcessInfo.processInfo.environment["SHIYING_PYTHON"]
+            ?? NSHomeDirectory() + "/.hermes/hermes-agent/venv/bin/python3"
+    }
     private let isPreview = Bundle.main.bundleIdentifier?.hasSuffix(".preview") == true
     let support: URL
 
@@ -615,6 +624,18 @@ final class DownloadModel: ObservableObject {
     private func environment() -> [String: String] {
         var value = ProcessInfo.processInfo.environment
         value["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"; value["PYTHONDONTWRITEBYTECODE"] = "1"
+        if bundledPython != nil, let bin = runtimeBin {
+            // 发布包只使用随包的解释器和依赖，避免加载其他 Python 环境的模块。
+            value["PYTHONHOME"] = nil
+            value["PYTHONPATH"] = nil
+            value["PYTHONNOUSERSITE"] = "1"
+            value["PATH"] = bin.path + ":" + (value["PATH"] ?? "")
+            value["SHIYING_TOOLS"] = bin.path
+            value["SHIYING_TIKTOK"] = bin.appendingPathComponent("tiktok_crawler").path
+            if value["SSL_CERT_FILE"] == nil {
+                value["SSL_CERT_FILE"] = Bundle.main.resourceURL?.appendingPathComponent("vendor/certifi/cacert.pem").path
+            }
+        }
         if isPreview { value["SHIYING_SUPPORT"] = support.path }
         if !cookieFile.isEmpty && FileManager.default.isReadableFile(atPath: cookieFile) {
             value["SHIYING_COOKIE_FILE"] = cookieFile

@@ -3,6 +3,7 @@ const {packager}=require('@electron/packager');
 const fs=require('node:fs'),path=require('node:path'),{execFileSync}=require('node:child_process');
 const root=path.resolve(__dirname,'..'),dist=path.join(root,'dist'),stage=path.join(root,'.stage');
 (async()=>{
+ fs.rmSync(stage,{recursive:true,force:true});
  fs.mkdirSync(stage,{recursive:true});fs.cpSync(path.join(root,'app'),path.join(stage,'app'),{recursive:true});fs.copyFileSync(path.join(root,'icon.png'),path.join(stage,'app','icon.png'));
  const browserLink=path.join(stage,'browser-link'),hostDir=path.join(browserLink,'host');
  fs.mkdirSync(hostDir,{recursive:true});
@@ -30,5 +31,5 @@ const root=path.resolve(__dirname,'..'),dist=path.join(root,'dist'),stage=path.j
  const manifest=owned.map(p=>'Delete \"$INSTDIR\\'+quote(path.relative(target,p).replaceAll(path.sep,'\\'))+'\"').concat(['Delete \"$INSTDIR\\Uninstall.exe\"'],dirs.map(p=>'RMDir \"$INSTDIR\\'+quote(path.relative(target,p).replaceAll(path.sep,'\\'))+'\"'),['RMDir \"$INSTDIR\"']).join('\n');
  fs.writeFileSync(path.join(root,'.stage','uninstall.nsh'),manifest);
  execFileSync('makensis',['-DVERSION='+pkg.version,'-DICONFILE='+path.join(root,'icon.ico'),'-DUNINSTALLFILES='+path.join(root,'.stage','uninstall.nsh'),'-DAPPDIR='+target,'-DOUTFILE='+path.join(dist,`拾影下载-${pkg.version}-Windows-x64-安装.exe`),path.join(root,'scripts/installer.nsi')],{stdio:'inherit'});
- execFileSync('/Users/mac/.hermes/hermes-agent/venv/bin/python3',[path.join(root,'scripts/archive.py'),target,path.join(dist,`拾影下载-${pkg.version}-Windows-x64.zip`)],{stdio:'inherit'});
+ execFileSync(process.env.SHIYING_PYTHON||'python3',[path.join(root,'scripts/archive.py'),target,path.join(dist,`拾影下载-${pkg.version}-Windows-x64.zip`)],{stdio:'inherit'});
 })().catch(error=>{console.error(error);process.exitCode=1;});

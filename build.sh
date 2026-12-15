@@ -36,6 +36,16 @@ cp Hongguo.py "$app/Contents/Resources/Hongguo.py"
 ditto HongguoBackend "$app/Contents/Resources/HongguoBackend"
 ditto vendor "$app/Contents/Resources/vendor"
 cp download.py "$app/Contents/Resources/download.py"
+# 打包时只接受已预装好的专用运行目录，不复制开发机的虚拟环境和用户配置。
+runtime="$app/Contents/Resources/runtime"
+if [[ -n "${SHIYING_MAC_RUNTIME:-}" ]]; then
+  for tool in python3.11 ffprobe ffmpeg node tiktok_crawler; do
+    [[ -x "$SHIYING_MAC_RUNTIME/bin/$tool" ]] || { print -u2 "缺少运行组件 $tool"; exit 1; }
+  done
+  /usr/bin/rsync -a --delete "$SHIYING_MAC_RUNTIME/" "$runtime/"
+elif [[ -d "$runtime" ]]; then
+  rm -rf "$runtime"
+fi
 codesign --force --deep --sign "$sign_identity" "$app"
 if [[ "${1:-}" == '--install' ]]; then
   install_dir="${SHIYING_INSTALL_DIRECTORY:-$HOME/Applications}"

@@ -11,7 +11,7 @@ async function contact(request) {
  } catch (error) {
   const message = String(error?.message || '').toLowerCase();
   if (message.includes('not found') || message.includes('not registered')) {
-   status.textContent = '浏览器找不到拾影组件。打开 Windows 上的拾影下载 2.1.9，在设置点对应站点的「同步」，再回到此网页。';
+   status.textContent = '浏览器找不到拾影组件。请打开 Windows 版拾影下载（2.1.9 或更新版本），在设置点对应站点的「同步」，再回到此网页。';
   } else if (message.includes('forbidden') || message.includes('blocked') || message.includes('denied')) {
    status.textContent = '浏览器拒绝连接拾影组件。请在浏览器扩展管理页查看「拾影下载」的错误详情。';
   } else {

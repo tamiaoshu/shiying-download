@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "拾影下载 · 浏览器登录同步",
   "description": "经你确认，将当前 Chrome 或 Edge 中的抖音或 TikTok 登录同步给本机拾影下载。",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA87asJRASsp1CIVn0o0o/3pQsTqO1hTivtc/fW8YXLKO+BFnJvf6a0NYCJcQn8i2qdM4dJZ8p15OoZkZSZVzqXroP9eGQKmOSuKlWMzto9oNQEQ3jHvXomuj6zQlWRSPjAoAwFG6iQxtv02ts96WfDf8Q0SUezKEQEQ9rk6Em2ATJnDEjgwkV52dqAgsvjuJ/5NocjZTMJgMJ7W0d1hB14780HT/aEqJv9h96isUyzXFFB1kSsuPae2SKc1zlZQS7rv6Gri2ynbiKsYi40SAHCFrVl6XNWI4zW8C5WKua/8kfJmg5dW+N8rOgRnhZo8EJdNGYfieQrtYNXkIhVXMczwIDAQAB",
   "incognito": "not_allowed",
   "permissions": ["activeTab", "cookies", "nativeMessaging"],

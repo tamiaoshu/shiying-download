@@ -13,8 +13,8 @@ import sys
 import tempfile
 from urllib.parse import urlsplit, parse_qs, urlunsplit
 
-APP = Path('/Users/mac/Applications/DouK-Downloader')
-DEFAULT_OUTPUT = Path('/Users/mac/Downloads/拾影下载')
+APP = Path.home() / 'Applications/DouK-Downloader'
+DEFAULT_OUTPUT = Path.home() / 'Downloads/拾影下载'
 MEDIA = {'.mp4', '.mov', '.webm', '.jpg', '.jpeg', '.png', '.webp', '.gif'}
 URL_PATTERN = re.compile(r'https?://[^\s<>"\u3000，。；！？，、（）《》「」『』]+')
 
@@ -56,7 +56,7 @@ def refresh_cookie():
         import browser_cookie3
     except ImportError:
         raise RuntimeError('当前 Python 缺少 browser_cookie3；请用本机 Hermes 的 Python 运行刷新命令。')
-    profile = Path('/Users/mac/Library/Application Support/Google/Chrome/Default')
+    profile = Path.home() / 'Library/Application Support/Google/Chrome/Default'
     cookie_file = profile / 'Cookies'
     if not cookie_file.exists():
         cookie_file = profile / 'Network/Cookies'
@@ -212,7 +212,7 @@ def main():
         parser.error('请同时指定 --hongguo-series。')
     if not texts:
         parser.error('请提供作品链接或完整分享文本。')
-    runner = Path('/Users/mac/Applications/拾影下载.app/Contents/Resources/Runner.py')
+    runner = Path.home() / 'Applications/拾影下载.app/Contents/Resources/Runner.py'
     if not runner.is_file():
         raise RuntimeError('未找到拾影下载，请先安装本机应用。')
     request = {'text': '\n'.join(texts), 'timeout': max(1, args.timeout)}

@@ -51,7 +51,7 @@ with zipfile.ZipFile(ROOT/'.cache/ffmpeg.zip') as z:
  for name in z.namelist():
   if name.lower().endswith('license.txt'):
    (license_dir/'LICENSE.txt').write_bytes(z.read(name))
-shutil.copy2(Path('/Users/mac/Applications/TikTok-Crawler/LICENSE'),TOOLS/'TikTok-Crawler-LICENSE')
+shutil.copy2(Path.home()/'Applications/TikTok-Crawler/LICENSE',TOOLS/'TikTok-Crawler-LICENSE')
 # 官方Windows wheel，禁止混入这台Mac的原生依赖。
 if not (BACKEND/'vendor/psutil').exists():
  subprocess.run([sys.executable,'-m','pip','install','--timeout','120','--retries','5','--disable-pip-version-check','--index-url','https://pypi.org/simple','--only-binary=:all:',

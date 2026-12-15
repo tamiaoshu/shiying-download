@@ -11,7 +11,7 @@ from urllib.request import Request, build_opener, ProxyHandler
 
 from Runtime import WINDOWS, site_cookie, process_options
 
-APP = Path(os.environ.get('SHIYING_CHANNELS', '/Users/mac/Applications/wx_channels_download'))
+APP = Path(os.environ.get('SHIYING_CHANNELS', Path.home() / 'Applications/wx_channels_download'))
 BINARY = APP / ('wx_video_download.exe' if WINDOWS else 'wx_video_download')
 BASE = 'http://127.0.0.1:2022'
 LOCAL = build_opener(ProxyHandler({}))
