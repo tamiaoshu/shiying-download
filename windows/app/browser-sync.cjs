@@ -14,6 +14,34 @@ const maxBody=128*1024;
 const ticketLifetime=5*60*1000;
 const sessionLifetime=12*60*60*1000;
 
+function browserExecutable(browser,env=process.env){
+ const parts=browser==='chrome'?['Google','Chrome','Application','chrome.exe']:
+  browser==='edge'?['Microsoft','Edge','Application','msedge.exe']:null;
+ if(!parts)return;
+ for(const base of [env.ProgramFiles,env['ProgramFiles(x86)'],env.LOCALAPPDATA]){
+  if(!base||!path.isAbsolute(base))continue;
+  const exe=path.join(base,...parts);
+  if(fs.statSync(exe,{throwIfNoEntry:false})?.isFile())return exe;
+ }
+}
+
+// 用户点安装指引时才准备静态文件。免安装版移动后，浏览器仍可从固定位置加载。
+function extensionFolder(source,support){
+ const manifest=JSON.parse(fs.readFileSync(path.join(source,'manifest.json'),'utf8'));
+ if(!/^\d+(?:\.\d+){0,3}$/.test(manifest.version))throw Error('扩展版本无效');
+ const folder=path.join(support,'BrowserExtension-'+manifest.version);
+ fs.mkdirSync(folder,{recursive:true});
+ if(!fs.lstatSync(folder).isDirectory())throw Error('扩展目录无效');
+ for(const name of ['manifest.json','popup.html','popup.js','popup.css']){
+  const src=path.join(source,name),dest=path.join(folder,name);
+  const existing=fs.lstatSync(dest,{throwIfNoEntry:false});
+  if(!existing)fs.copyFileSync(src,dest,fs.constants.COPYFILE_EXCL);
+  else if(!existing.isFile()||existing.size!==fs.statSync(src).size||
+          !fs.readFileSync(dest).equals(fs.readFileSync(src)))throw Error('扩展文件已改变');
+ }
+ return folder;
+}
+
 async function registerBrowserHost(manifest){
  if(!fs.existsSync(manifest))throw Error('找不到浏览器同步组件');
  const keys=['Google\\Chrome','Microsoft\\Edge'];
@@ -60,9 +88,10 @@ class BrowserSync {
   return cookies;
  }
 
- forget(){
-  this.sessions.clear();
-  this.close();
+ forget(domain){
+  if(domain===undefined)this.sessions.clear();
+  else this.sessions.delete(domain);
+  if(domain===undefined||this.pending?.domain===domain)this.close();
  }
 
  close(){
@@ -97,7 +126,7 @@ class BrowserSync {
     this.onStatus('同步已过期，请重新发起。');
    },ticketLifetime);
    pending.timeout.unref();
-   this.onStatus('请在'+sites[domain]+'网页点「拾影下载」扩展，选择「授权并同步」。');
+   this.onStatus('请在 5 分钟内到'+sites[domain]+' 网页点拼图 → 拾影下载 → 授权并同步。拼图里没有拾影时，请点「安装浏览器扩展」。');
   }catch(error){
    if(this.pending===pending)this.close();
    throw error;
@@ -142,4 +171,4 @@ class BrowserSync {
  }
 }
 
-module.exports={BrowserSync,registerBrowserHost};
+module.exports={BrowserSync,registerBrowserHost,browserExecutable,extensionFolder};

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1">
+ <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+ <title>安装浏览器扩展 · 拾影下载</title>
+ <style>
+  :root{color-scheme:light dark;--bg:#f7f6fa;--paper:#fff;--line:#e6e2ec;--ink:#24202d;--muted:#615b6e;--accent:#7043b0;--tint:#f0eafb}
+  @media(prefers-color-scheme:dark){:root{--bg:#1f1d24;--paper:#29262f;--line:#433e4c;--ink:#f5f3f9;--muted:#c4bfce;--accent:#cab0ff;--tint:#3b304e}}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Segoe UI","Microsoft YaHei UI",sans-serif}
+  main{max-width:650px;margin:clamp(20px,7vh,76px) auto;padding:0 22px}
+  header{display:flex;gap:12px;align-items:center;font-weight:600;color:var(--accent)}
+  header b{background:var(--tint);border-radius:6px;font-size:14px;padding:2px 10px}
+  h1{font-size:clamp(24px,4vw,32px);margin:16px 0 8px;line-height:1.35}
+  p{color:var(--muted);margin:5px 0 0}
+  ol{list-style:none;padding:0 24px;margin:24px 0 16px;background:var(--paper);border:1px solid var(--line);border-radius:16px;counter-reset:step}
+  li{position:relative;padding:20px 0 20px 45px;counter-increment:step}
+  li+li{border-top:1px solid var(--line)}
+  li::before{content:counter(step);position:absolute;left:0;top:20px;text-align:center;width:29px;line-height:29px;border-radius:50%;background:var(--tint);color:var(--accent);font-weight:600}
+  strong{font-size:17px}code,kbd{font:600 15px Consolas,monospace;color:var(--accent);background:var(--tint);padding:2px 6px;border-radius:5px}
+  footer{font-size:14px;color:var(--muted)}
+  .edge,#edge:target .chrome{display:none}#edge:target .edge{display:inline}
+ </style>
+</head>
+<body id="edge">
+ <main>
+  <header>拾影下载 <b class="chrome">Google Chrome</b><b class="edge">Microsoft Edge</b></header>
+  <h1>在浏览器中确认安装</h1>
+  <p>扩展文件夹已准备好。如果已经装过「拾影下载」，确认扩展已启用后直接到第 3 步。</p>
+  <ol>
+   <li><strong>打开扩展管理页</strong>
+    <p>如果管理页没有自动打开，点浏览器右上角的拼图，选择「管理扩展程序」。也可以在地址栏输入 <code class="chrome">chrome://extensions</code><code class="edge">edge://extensions</code> 后按回车。</p>
+   </li>
+   <li><strong>选择拾影准备好的文件夹</strong>
+    <p>开启「开发者模式」，点「加载已解压的扩展程序」。在弹窗下方的文件夹输入框按 <kbd>Ctrl+V</kbd>，再点「选择文件夹」。</p>
+    <p>粘贴不出路径时，回到拾影的安装步骤，点「复制文件夹路径」。</p>
+   </li>
+   <li><strong>回到拾影，选择要同步的网站</strong>
+    <p>点「同步 TikTok」或「同步抖音」。在已登录的网站点右上角的拼图 → 拾影下载 → 授权并同步。</p>
+   </li>
+  </ol>
+  <footer>安装和同步需要使用同一个浏览器个人资料。完成后可以关闭此页。</footer>
+ </main>
+</body>
+</html>

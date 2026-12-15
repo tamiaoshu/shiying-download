@@ -44,13 +44,32 @@
   <section id="hongguo-fields" hidden><label for="series">红果剧集编号</label><input id="series" inputmode="numeric" placeholder="输入剧集编号"><div class="episode-line"><label for="episode">下载第</label><input id="episode" inputmode="numeric" type="number" min="1" max="9999" value="1"><span>集</span><label class="check"><input id="all" type="checkbox">全部剧集</label></div><p class="muted">默认只下载指定单集。整剧需明确勾选全部剧集。</p></section><p id="add-error" class="error" role="alert" hidden></p><div class="actions"><button value="cancel">取消</button><button type="button" id="submit" class="primary">添加并下载</button></div></form></dialog>
 <dialog id="history-dialog"><header><h2>下载历史</h2><button data-close="history-dialog">完成</button></header><input type="search" id="history-search" placeholder="搜索历史文件" aria-label="搜索历史文件"><div id="history-rows"></div></dialog>
 <dialog id="settings-dialog"><header><h2>下载设置</h2><button data-close="settings-dialog">完成</button></header><h3>统一保存位置</h3><div class="setting-line"><span id="output"></span><button id="choose-folder">更改…</button></div><p class="muted">新视频直接放入此文件夹，重名自动编号，历史文件保持原位。</p><hr><h3>登录状态</h3>
- <div class="setting-line"><button id="sync-douyin">同步抖音</button><button id="sync-tiktok">同步 TikTok</button><button id="forget-browser-sync">清除同步</button></div>
- <p class="muted">使用已登录的 Chrome 或 Edge，在网页上点击「拾影下载」扩展并确认同步。</p>
- <p class="muted" id="browser-sync-status" role="status"></p>
- <details>
-  <summary>首次使用或其他登录方式</summary>
-  <p class="muted">在浏览器打开扩展管理，启用开发者模式，点「加载已解压的扩展程序」，选择下面打开的文件夹。</p>
-  <div class="setting-line"><button id="browser-extension">打开扩展文件夹</button></div>
-  <div class="setting-line"><button id="login-douyin">应用内登录抖音</button><button id="login-tiktok">应用内登录 TikTok</button></div><label class="check"><input type="checkbox" id="use-browser">使用这台 Windows 的 Chrome 登录状态</label><p class="muted">Chrome 的保护机制可能使自动读取不可用。</p><div class="setting-line"><button id="import-cookie">导入 Cookie 文件…</button><button id="clear-cookie">移除导入</button><span id="cookie-status" class="muted"></span></div></details><hr><p class="muted">红果支持剧集编号与指定单集。TikTok 和 DramaGo 支持从单集链接添加整剧。视频号、PineDrama 尚未接通。</p><p class="muted" id="version"></p></dialog>
+ <div class="setting-line" id="external-login">
+  <select id="sync-browser" aria-label="打开同步网页的浏览器"><option value="default">系统默认浏览器</option><option value="chrome">Google Chrome</option><option value="edge">Microsoft Edge</option></select>
+  <button id="install-extension" aria-controls="extension-help" aria-describedby="install-hint">安装浏览器扩展</button>
+  <span class="muted" id="install-hint">自动复制文件夹路径</span>
+ </div>
+ <details id="extension-help">
+  <summary>安装步骤与扩展文件夹</summary>
+  <p id="extension-setup-status" role="status"></p>
+  <ol class="muted">
+   <li>若未打开扩展管理页，请在地址栏输入<span id="manager-chrome"> <code>chrome://extensions</code>（Chrome）</span><span id="manager-edge"> <code>edge://extensions</code>（Edge）</span>。已有「拾影下载」时启用即可。</li>
+   <li>首次安装请开启「开发者模式」，点「加载已解压的扩展程序」。在文件夹选择框按 <kbd>Ctrl+V</kbd> 粘贴路径，确认选择该文件夹。</li>
+   <li>装好后点下方的「同步 TikTok」或「同步抖音」。</li>
+  </ol>
+  <code id="extension-path" hidden></code>
+  <div class="setting-line"><button id="browser-extension">打开扩展文件夹</button><button id="copy-extension-path">复制文件夹路径</button></div>
+  <p class="muted" id="extension-folder-status" role="status"></p>
+ </details>
+ <div class="setting-line" id="sync-actions">
+  <button class="primary" id="sync-tiktok">同步 TikTok</button><button id="sync-douyin">同步抖音</button><button id="forget-browser-sync">清除同步</button>
+ </div>
+ <p class="muted">已装扩展可直接同步。在已登录的网页点右上角的拼图 → 拾影下载 → 授权并同步。扩展不会自动弹出。</p>
+ <p id="browser-sync-status" role="status"></p>
+ <h3>备用方式 · 无需扩展</h3>
+ <div class="setting-line"><button id="login-tiktok">应用内登录 TikTok</button><button id="login-douyin">应用内登录抖音</button></div>
+ <p class="muted">在弹出的拾影窗口登录，确认可以播放后关闭该窗口，再重试一集。</p>
+ <details id="other-login"><summary>其他登录方式</summary>
+  <label class="check"><input type="checkbox" id="use-browser">尝试读取这台 Windows 的 Chrome 登录状态</label><p class="muted">此选项不会安装扩展。应用内登录或使用扩展时无需勾选。</p><div class="setting-line"><button id="import-cookie">导入 Cookie 文件…</button><button id="clear-cookie">移除导入</button><span id="cookie-status" class="muted"></span></div></details><hr><p class="muted">红果支持剧集编号与指定单集。TikTok 和 DramaGo 支持从单集链接添加整剧。视频号、PineDrama 尚未接通。</p><p class="muted" id="version"></p></dialog>
 <template id="task-template"><article class="task" role="listitem"><div class="preview"><svg><use href="#icon-video"/></svg></div><div class="task-body"><div class="heading"><strong></strong><span class="success" hidden><svg><use href="#icon-check"/></svg><span class="sr-only">下载完成</span></span><span class="platform"></span></div><p class="source"></p><progress class="progress" hidden aria-label="正在下载"></progress><p class="detail"></p></div><div class="task-actions"></div></article></template>
 <script src="series.js"></script><script src="renderer.js"></script></body></html>

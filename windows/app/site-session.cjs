@@ -36,7 +36,7 @@ function siteSession(domain){
 function openSiteLogin(domain,parent,target){
  if(!Object.hasOwn(sites,domain))return;
  const old=windows.get(domain);
- if(old&&!old.isDestroyed()){old.focus();return;}
+ if(old&&!old.page.isDestroyed()){old.page.focus();return old.closed;}
  const site=sites[domain],profile=siteSession(domain);
  profile.setPermissionCheckHandler(()=>false);
  profile.setPermissionRequestHandler((_contents,_permission,done)=>done(false));
@@ -46,11 +46,18 @@ function openSiteLogin(domain,parent,target){
   title:'拾影下载 · 登录'+site.name,parent,width:1000,height:760,
   webPreferences:{session:profile,sandbox:true,contextIsolation:true,nodeIntegration:false},
  });
- windows.set(domain,page);
- page.on('closed',()=>{
+ // 只回传窗口是否正常加载。关窗后由主进程核对当前站点的登录状态。
+ let loadFailed=false;
+ const closed=new Promise(resolve=>page.once('closed',()=>{
   profile.removeListener('will-download',blockDownload);
   windows.delete(domain);
+  resolve({loadFailed});
+ }));
+ windows.set(domain,{page,closed});
+ page.webContents.on('did-fail-load',(_event,code,_message,_url,mainFrame)=>{
+  if(mainFrame&&code!==-3)loadFailed=true;
  });
+ page.webContents.on('did-finish-load',()=>{loadFailed=false;});
  const restrict=event=>{if(!officialURL(event.url,domain))event.preventDefault();};
  page.webContents.on('will-navigate',restrict);
  page.webContents.on('will-redirect',restrict);
@@ -59,6 +66,7 @@ function openSiteLogin(domain,parent,target){
   return {action:'deny'};
  });
  void page.loadURL(officialURL(target,domain)?target:site.url).catch(()=>{});
+ return closed;
 }
 
 async function readSiteCookies(domain){

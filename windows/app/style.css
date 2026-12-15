@@ -18,3 +18,15 @@
 #series-header{display:flex;align-items:center;gap:12px;flex:none;min-height:51px;padding:9px 20px;border-bottom:1px solid var(--line)}
 #series-header strong{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #series-header button,#opened-series-count{flex:none}
+#settings-dialog summary{cursor:pointer;line-height:1.6}
+#external-login{flex-wrap:wrap;gap:8px}
+#sync-browser{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:6px 8px}
+#other-login .check{margin-top:12px}
+#browser-sync-status:empty,#extension-folder-status:empty,#extension-setup-status:empty{display:none}
+#browser-sync-status,#extension-setup-status{border-left:3px solid var(--accent);padding:6px 10px;background:var(--preview);line-height:1.6}
+#extension-help{margin:10px 0 14px}
+#extension-help summary{color:var(--focus);font-size:12px}
+#extension-help ol{padding-left:20px;margin:10px 0}
+#extension-help li+li{margin-top:6px}
+#extension-help code{user-select:text}
+#extension-path{display:block;padding:8px 10px;background:var(--panel);border:1px solid var(--line);border-radius:4px;overflow-wrap:anywhere;font-size:12px;margin:0 0 10px}

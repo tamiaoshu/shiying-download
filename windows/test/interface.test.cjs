@@ -1,6 +1,23 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const html=fs.readFileSync(path.join(__dirname,'../app/index.html'),'utf8');
 const {groupDownloadRows,orderedEpisodes,seriesStatus}=require('../app/series.js');
+test('免扩展登录与已有扩展入口都能直接使用，安装指引可单独展开',()=>{
+ const settings=html.split('<dialog id="settings-dialog">')[1].split('</dialog>')[0];
+ const visible=settings.replace(/<details[^>]*>[\s\S]*?<\/details>/g,'');
+ for(const id of ['install-extension','login-tiktok','login-douyin','sync-tiktok','sync-douyin']){
+  assert(visible.includes('id="'+id+'"'),id);
+ }
+ assert(visible.indexOf('id="sync-tiktok"')<visible.indexOf('id="login-tiktok"'));
+ assert.match(visible,/id="sync-browser".*Google Chrome.*Microsoft Edge/);
+ assert.match(visible,/无需扩展/);assert.match(visible,/不会自动弹出/);
+ assert.match(settings,/chrome:\/\/extensions/);assert.match(settings,/edge:\/\/extensions/);
+ assert.match(settings,/id="copy-extension-path"/);
+ assert.match(settings,/自动复制文件夹路径/);
+ assert.match(settings,/Ctrl\+V/);
+ const guide=fs.readFileSync(path.join(__dirname,'../app/extension-setup.html'),'utf8');
+ assert.match(guide,/chrome:\/\/extensions/);assert.match(guide,/edge:\/\/extensions/);
+ assert.doesNotMatch(guide,/<script|https?:\/\//i);
+});
 test('图标引用与操作控件不共享编号',()=>{
  const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
  assert.equal(new Set(ids).size,ids.length,'重复编号会使任务列表或按钮指向SVG图标');

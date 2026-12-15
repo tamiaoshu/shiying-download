@@ -8,7 +8,7 @@ const {pathToFileURL}=require('node:url');
 const {shortDramaEpisode,groupedWork}=require('./series.js');
 const {playlistFromVideo}=require('./collection-page.cjs');
 const {siteForRequest,openSiteLogin,readSiteCookies}=require('./site-session.cjs');
-const {BrowserSync,registerBrowserHost}=require('./browser-sync.cjs');
+const {BrowserSync,registerBrowserHost,browserExecutable,extensionFolder}=require('./browser-sync.cjs');
 app.setName('拾影下载');
 if(!app.requestSingleInstanceLock())app.quit();
 const support=process.env.SHIYING_DATA||path.join(app.getPath('appData'),'拾影下载');
@@ -28,7 +28,7 @@ let verifiedDrama=null;
 const active=new Map();
 const workers=new Set();
 const collectionPreviews=new Map();
-let browserSyncStatus='';
+let browserSyncStatus='',loginRevision=0;
 const browserSync=new BrowserSync(support,message=>{browserSyncStatus=message;update();});
 const browserFiles=path.join(__dirname,'..','browser-link');
 function atomic(file,value){const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(value,null,2),{mode:0o600});fs.renameSync(tmp,file);}
@@ -230,6 +230,45 @@ function resetForRetry(row){
  Object.assign(row,{finished:false,failed:false,cancelled:false,state:'等待下载',files:[],bytes:0,speed:0});
 }
 function knownFile(file){return history().concat(rows.flatMap(r=>r.files||[])).find(f=>f.path===file);}
+function launchBrowser(executable,urls){
+ return new Promise((resolve,reject)=>{
+  const child=spawn(executable,urls,{stdio:'ignore',detached:true});
+  child.once('error',reject);
+  child.once('spawn',()=>{child.unref();resolve();});
+ });
+}
+async function setupBrowser(choice){
+ if(choice==='chrome'||choice==='edge')return choice;
+ // 查询系统 HTTPS 关联，不访问网页，也不读取任何浏览器个人资料。
+ try{
+  const handler=await app.getApplicationInfoForProtocol('https://');
+  const exe=path.win32.basename(handler.path||'').toLowerCase();
+  if(exe==='chrome.exe')return 'chrome';
+  if(exe==='msedge.exe')return 'edge';
+ }catch{}
+ return '';
+}
+async function prepareExtension(){
+ const choice=preferences.syncBrowser;
+ let folder;
+ try{folder=extensionFolder(path.join(browserFiles,'extension'),support);}
+ catch{return {error:'无法准备扩展文件。请完整解压拾影下载，检查原有扩展文件是否被修改后重试。'};}
+ let copied=false;
+ try{clipboard.writeText(folder);copied=true;}catch{}
+ const browser=await setupBrowser(choice);
+ const result={folder,copied,browser,launched:false};
+ if(!browser)return result;
+ try{
+  const executable=browserExecutable(browser);
+  if(!executable)return result;
+  // 部分浏览器会忽略内部地址。先给出本地指引，避免只打开空白标签。
+  const guide=pathToFileURL(path.join(__dirname,'extension-setup.html'));
+  guide.hash=browser;
+  await launchBrowser(executable,[guide.href,browser==='chrome'?'chrome://extensions/':'edge://extensions/']);
+  result.launched=true;
+ }catch{}
+ return result;
+}
 async function action(type,value){
  switch(type){
  case 'add':await enqueue(value);break;
@@ -241,27 +280,84 @@ async function action(type,value){
  case 'openTikTokSearch':if(typeof value==='string'&&value.trim()&&value.length<=160){
   const url=new URL('https://www.tiktok.com/search');url.searchParams.set('q',value);await shell.openExternal(url.href);
  }break;
- case 'openSiteLogin':if(typeof value==='string'){
+ case 'openSiteLogin':if(value==='douyin.com'||value==='tiktok.com'){
+  const revision=++loginRevision,site=value==='tiktok.com'?'TikTok':'抖音';
+  // 切换登录方式只取消等待，不让旧请求的超时提示覆盖新结果。
+  browserSync.close();
+  browserSyncStatus='请在拾影窗口登录'+site+'，完成后关闭登录窗口。无需操作浏览器扩展。';
+  update();
   const failedEpisode=value==='tiktok.com'?rows.find(row=>row.failed&&row.platform==='TikTok短剧'):null;
-  openSiteLogin(value,win,failedEpisode?.url);
+  try{
+   const result=await openSiteLogin(value,win,failedEpisode?.url);
+   if(revision!==loginRevision||closing)break;
+   const signedIn=(await readSiteCookies(value)).length>0;
+   if(revision!==loginRevision||closing)break;
+   if(signedIn){
+    // 仅在确认登录后切换本站来源，取消或未登录时保留原来的同步。
+    browserSync.forget(value);
+    if(value==='tiktok.com')verifiedDrama=null;
+    browserSyncStatus='已识别'+site+' 应用内登录。'+(value==='tiktok.com'?
+     (paused?'请先重试一集，其他任务保持暂停。':'请先重试一集，确认能下载。'):'请重试下载。');
+   }else{
+    browserSyncStatus=result.loadFailed?site+' 登录页面加载失败。请检查应用网络，或改用浏览器扩展。'
+     :'尚未识别到'+site+' 应用内登录。请在拾影窗口完成登录后再关闭，或改用浏览器扩展。';
+   }
+  }catch{
+   if(revision===loginRevision)browserSyncStatus=site+' 应用内登录未完成，请重新打开登录窗口。';
+  }
+  update();
+ }break;
+ case 'selectSyncBrowser':if(['default','chrome','edge'].includes(value)){
+  preferences.syncBrowser=value;atomic(configFile,preferences);update();
  }break;
  case 'beginBrowserSync':if(value==='douyin.com'||value==='tiktok.com'){
+  const revision=++loginRevision;
+  const browser=preferences.syncBrowser;
+  browserSync.close();
   try{
    if(value==='tiktok.com')verifiedDrama=null;
    await registerBrowserHost(path.join(browserFiles,'host','host.json'));
+   if(revision!==loginRevision)break;
    await browserSync.begin(value);
+   if(revision!==loginRevision)break;
    const episode=value==='tiktok.com'?rows.findLast(row=>row.failed&&row.platform==='TikTok短剧'):null;
    const target=episode&&/^https:\/\/www\.tiktok\.com\/shortdrama\/episode\/\d+\/[1-9]\d*\/?$/.test(episode.url)
     ?episode.url:'https://www.'+value+'/';
-   await shell.openExternal(target);
+   // 只启动用户指定的浏览器和上面校验过的站点，不切换系统默认浏览器。
+   try{
+    if(browser==='chrome'||browser==='edge'){
+     const executable=browserExecutable(browser);
+     if(!executable)throw Error('找不到选中的浏览器');
+     await launchBrowser(executable,[target]);
+    }else await shell.openExternal(target);
+   }catch{
+    // 浏览器无法自动打开时，用户仍可从打开的网页手动确认。
+    if(revision!==loginRevision||!browserSync.pending)break;
+    const browserName=browser==='chrome'?'Google Chrome':browser==='edge'?'Microsoft Edge':'默认浏览器';
+    browserSyncStatus='未能自动打开 '+browserName+'。同步仍在等待，请手动打开已登录的'+
+     (value==='tiktok.com'?' TikTok ':'抖音')+'网页，点拼图 → 拾影下载 → 授权并同步。';
+    update();
+   }
   }catch{
+   if(revision!==loginRevision)break;
    browserSync.close();
-   browserSyncStatus='浏览器同步未启动。请检查同步组件和默认浏览器设置。';
+   browserSyncStatus='浏览器同步组件未启动。请完整解压拾影下载后重试，或使用下方的应用内登录。';
+   update();
   }
  }break;
- case 'openBrowserExtension':await shell.openPath(path.join(browserFiles,'extension'));break;
+ case 'prepareBrowserExtension':return prepareExtension();
+ case 'openBrowserExtension':case 'copyBrowserExtensionPath':{
+  let folder;
+  try{folder=extensionFolder(path.join(browserFiles,'extension'),support);}
+  catch{return '无法准备扩展文件夹。请检查拾影是否完整解压，或使用独立扩展包。';}
+  if(type==='copyBrowserExtensionPath'){
+   clipboard.writeText(folder);
+   return '路径已复制。请在浏览器选择扩展文件夹时粘贴。';
+  }
+  return await shell.openPath(folder)?'无法打开文件夹，请复制路径后手动选择。':'请选择已打开的整个文件夹。';
+ }
  case 'forgetBrowserSync':
-  verifiedDrama=null;browserSync.forget();browserSyncStatus='本次同步的浏览器登录已清除。';update();break;
+  loginRevision++;verifiedDrama=null;browserSync.forget();browserSyncStatus='本次扩展同步已清除。应用内登录不受影响。';update();break;
  case 'paste':await enqueue(clipboard.readText());break;
  case 'pause':paused=!paused;notice='';save();update();runNext();break;
  case 'stop':{const row=checkedRow(value);if(!row||row.finished)return;row.cancelled=true;row.finished=true;row.state='已停止';active.get(row.id)?.job.stop();save();update();runNext();break;}

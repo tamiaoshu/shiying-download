@@ -7,9 +7,39 @@ const os=require('node:os');
 const path=require('node:path');
 const test=require('node:test');
 const vm=require('node:vm');
-const {BrowserSync}=require('../app/browser-sync.cjs');
+const {BrowserSync,browserExecutable,extensionFolder}=require('../app/browser-sync.cjs');
 const extension=require('../browser-extension/manifest.json');
 const host=require('../browser-host/host.json');
+
+test('只查选中的浏览器，找不到 Chrome 时不擅自改用 Edge',t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'shiying-app-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const chrome=path.join(dir,'Google','Chrome','Application','chrome.exe');
+ const edge=path.join(dir,'Microsoft','Edge','Application','msedge.exe');
+ for(const file of [chrome,edge])fs.mkdirSync(path.dirname(file),{recursive:true});
+ fs.writeFileSync(edge,'');
+ assert.equal(browserExecutable('chrome',{ProgramFiles:dir}),undefined);
+ assert.equal(browserExecutable('edge',{'ProgramFiles(x86)':dir}),edge);
+ fs.writeFileSync(chrome,'');
+ assert.equal(browserExecutable('chrome',{LOCALAPPDATA:dir}),chrome);
+ assert.equal(browserExecutable('other',{ProgramFiles:dir}),undefined);
+});
+
+test('移动免安装版后仍使用同一扩展目录，目录只含扩展文件且不覆盖本地修改',t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'shiying-extension-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const src=path.join(dir,'v1'),newSrc=path.join(dir,'v2'),data=path.join(dir,'settings');
+ fs.cpSync(path.join(__dirname,'../browser-extension'),src,{recursive:true});
+ fs.writeFileSync(path.join(src,'unrelated.txt'),'ignored');
+ const folder=extensionFolder(src,data);
+ assert.deepEqual(fs.readdirSync(folder).sort(),['manifest.json','popup.css','popup.html','popup.js']);
+ fs.renameSync(src,newSrc);
+ assert.equal(extensionFolder(newSrc,data),folder);
+ const file=path.join(folder,'popup.html');
+ fs.writeFileSync(file,'test');
+ assert.throws(()=>extensionFolder(newSrc,data),/扩展文件已改变/);
+ assert.equal(fs.readFileSync(file,'utf8'),'test');
+});
 
 test('本机组件只接受随软件发布的扩展',()=>{
  const id=createHash('sha256').update(Buffer.from(extension.key,'base64')).digest('hex').slice(0,32)

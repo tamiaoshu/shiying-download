@@ -92,6 +92,7 @@ function render(next){
  $('output').textContent=state.preferences.outputDirectory;$('choose-folder').disabled=state.busy;$('use-browser').checked=state.preferences.useBrowser;
  $('cookie-status').textContent=state.preferences.cookieFile?'已导入本机文件':'';$('clear-cookie').disabled=!state.preferences.cookieFile;$('version').textContent='拾影下载 '+state.version+' · Windows 版';
  $('browser-sync-status').textContent=state.browserSyncStatus||'';
+ $('sync-browser').value=state.preferences.syncBrowser||'default';
  updateAddButton();if($('history-dialog').open)renderHistory();
 }
 function renderHistory(){const q=$('history-search').value.toLowerCase(),files=state.history.filter(f=>(filename(f.path)+' '+f.platform).toLowerCase().includes(q));$('history-rows').replaceChildren(...files.map(f=>item(f,true)));if(!files.length){const p=document.createElement('p');p.className='muted';p.textContent=q?'没有匹配的历史文件':'已保存的视频会在这里显示。';$('history-rows').append(p);}}
@@ -120,9 +121,54 @@ for(const b of document.querySelectorAll('[data-close]'))b.onclick=()=>$(b.datas
 $('choose-folder').onclick=()=>call('chooseFolder');$('use-browser').onchange=()=>call('useBrowser',$('use-browser').checked);$('import-cookie').onclick=()=>call('importCookie');$('clear-cookie').onclick=()=>call('clearCookie');
 $('login-douyin').onclick=()=>call('openSiteLogin','douyin.com');
 $('login-tiktok').onclick=()=>call('openSiteLogin','tiktok.com');
-$('sync-douyin').onclick=()=>call('beginBrowserSync','douyin.com');
-$('sync-tiktok').onclick=()=>call('beginBrowserSync','tiktok.com');
-$('browser-extension').onclick=()=>call('openBrowserExtension');
+function showManagerAddress(browser){
+ $('manager-chrome').hidden=browser==='edge';
+ $('manager-edge').hidden=browser==='chrome';
+}
+$('sync-browser').onchange=()=>{
+ $('extension-setup-status').textContent='';
+ showManagerAddress($('sync-browser').value);
+ call('selectSyncBrowser',$('sync-browser').value);
+};
+function syncSite(domain){
+ $('extension-help').open=false;
+ return call('beginBrowserSync',domain);
+}
+$('sync-douyin').onclick=()=>syncSite('douyin.com');
+$('sync-tiktok').onclick=()=>syncSite('tiktok.com');
+$('install-extension').onclick=async()=>{
+ const button=$('install-extension'),status=$('extension-setup-status'),folder=$('extension-path');
+ if(button.disabled)return;
+ button.disabled=$('sync-browser').disabled=true;
+ $('extension-help').open=true;
+ $('extension-folder-status').textContent='';
+ folder.hidden=true;
+ status.textContent='正在准备扩展文件夹…';
+ $('external-login').scrollIntoView({block:'start'});
+ try{
+  const result=await api.action('prepareBrowserExtension');
+  if(!result?.folder){
+   status.textContent=result?.error||'未能准备扩展，请检查软件是否完整解压。';
+   return;
+  }
+  folder.textContent=result.folder;folder.hidden=false;
+  showManagerAddress(result.browser);
+  const copied=result.copied?'文件夹路径已复制。':'自动复制失败，请复制下方路径。';
+  const name=result.browser==='chrome'?'Google Chrome':'Microsoft Edge';
+  status.textContent=copied+(!result.browser?'请选择 Chrome 或 Edge，再点「安装浏览器扩展」。':
+   result.launched?'请在 '+name+' 中完成安装确认。':'未能启动 '+name+'，请手动打开扩展管理页。');
+ }catch{status.textContent='未能启动安装助手，请按下方步骤操作。';}
+ finally{button.disabled=$('sync-browser').disabled=false;}
+};
+async function extensionFolder(action){
+ const status=$('extension-folder-status');
+ try{
+  const result=await api.action(action);
+  status.textContent=typeof result==='string'?result:'扩展文件夹操作失败，请检查程序是否已完整解压。';
+ }catch{status.textContent='未能访问扩展文件夹，请检查程序是否已完整解压。';}
+}
+$('browser-extension').onclick=()=>extensionFolder('openBrowserExtension');
+$('copy-extension-path').onclick=()=>extensionFolder('copyBrowserExtensionPath');
 $('forget-browser-sync').onclick=()=>call('forgetBrowserSync');
 function updateAddButton(){
  const button=$('submit');
