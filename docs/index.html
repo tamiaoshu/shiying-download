@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="黑喵下崽正式版，提供 Windows 安装版、免安装版和 Apple 芯片 Mac 安装包。">
+  <meta name="description" content="下载黑喵下崽 Windows 版、Apple 芯片 Mac 原版和抖音修复版。">
   <meta name="referrer" content="no-referrer">
-  <title>黑喵下崽 · 正式版下载</title>
+  <title>黑喵下崽 · 下载</title>
   <link rel="icon" href="./icon.png?v=4">
   <style>
     :root{color-scheme:light dark;--bg:#f5f8f8;--fg:#132d31;--muted:#4d6366;--line:#dae5e5;--card:#fff;--brand:#006d69;--btn:#00726e;--hover:#005f5c}
@@ -27,7 +27,7 @@
     .download{display:flex;align-items:center;justify-content:center;gap:10px;text-decoration:none;background:var(--btn);color:white;font-weight:600;padding:13px 10px;border-radius:10px}
     .download:hover{background:var(--hover)}
     .download svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-    .options{display:flex;justify-content:space-between;gap:12px;margin-top:16px;font-size:14px}
+    .options{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;margin-top:16px;font-size:14px}
     .install{font-size:14px;margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
     details{padding:15px 0;border-bottom:1px solid var(--line)}
     summary{cursor:pointer;font-weight:600}
@@ -41,7 +41,7 @@
     <header>
       <img src="./icon.png?v=4" alt="" width="82" height="82">
       <h1>黑喵下崽</h1>
-      <p>新版支持 DramaBox、GoodShort 和 ShortMax 整剧与选集下载。</p>
+      <p>Mac 抖音修复版现可通过官方分享页下载公开单条视频。</p>
     </header>
     <div class="platforms">
       <article>
@@ -53,13 +53,19 @@
       </article>
       <article>
         <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.9.8c.15 1.38-.48 2.77-1.29 3.76-.86 1-2.23 1.7-3.54 1.57-.2-1.34.48-2.71 1.26-3.61C14.2 1.52 15.64.86 16.9.8ZM20.8 8.23a5.32 5.32 0 0 0-2.52 4.45c0 2.2 1.35 3.88 3.08 4.67-.36 1.05-.88 2.04-1.54 2.99-.96 1.4-1.96 2.84-3.52 2.87-1.49.04-1.96-.87-3.74-.87s-2.3.85-3.72.9c-1.51.06-2.68-1.54-3.63-2.92C3.26 17.5 1.75 12.26 3.76 8.86c.98-1.66 2.7-2.73 4.57-2.76 1.43-.02 2.79.96 3.69.96.89 0 2.56-1.19 4.32-1.01.72.03 2.8.29 4.46 2.18Z"/></svg>macOS</h2>
-        <p class="requirements">2.0.13 · macOS 14+ · Apple 芯片</p>
-        <a class="download" href="https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.13/HeiMiao-2.0.13-macOS-arm64.dmg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>下载 Mac 安装版</a>
-        <div class="options"><a href="https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.13/HeiMiao-2.0.13-macOS-arm64.zip">备用 ZIP</a><a href="https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.13/SHA256SUMS-macOS-2.0.13.txt" aria-label="macOS 文件校验值">SHA-256</a></div>
-        <p class="install">退出旧版，打开 DMG，将「黑喵下崽」拖入「应用程序」。原有设置和记录会保留。</p>
+        <p class="requirements">2.0.14 预发布 · macOS 14+ · Apple 芯片</p>
+        <a class="download" href="https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.14-repair/HeiMiao-2.0.14-macOS-arm64-Repair.dmg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>下载 Mac 抖音修复版</a>
+        <div class="options"><a href="https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.14-repair/HeiMiao-2.0.14-macOS-arm64-Repair.zip">备用 ZIP</a><a href="https://github.com/tamiaoshu/shiying-download/releases/tag/macos-v2.0.14-repair">版本说明</a><a href="https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.14-repair/SHA256SUMS-macOS-2.0.14-Repair.txt" aria-label="Mac 修复版文件校验值">SHA-256</a></div>
+        <p class="install">打开 DMG，将「黑喵下崽修复版」拖入「应用程序」。可与原版并存，队列和历史独立。</p>
+        <div class="options"><a href="https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.13/HeiMiao-2.0.13-macOS-arm64.dmg">2.0.13 原版 DMG</a><a href="https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.13/HeiMiao-2.0.13-macOS-arm64.zip" aria-label="2.0.13 原版 ZIP">ZIP</a><a href="https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.13/SHA256SUMS-macOS-2.0.13.txt" aria-label="2.0.13 原版文件校验值">SHA-256</a></div>
       </article>
     </div>
     <div class="more">
+      <details>
+        <summary>Mac 下载抖音视频，需要安装 DouK 吗？</summary>
+        <p>用 2.0.14 修复版下载公开单条视频，可直接粘贴分享链接。没有安装或登录 DouK 时，黑喵会先尝试官方分享页，不读取浏览器登录信息。画质、水印和片尾以分享页为准。请只下载有权保存的内容。</p>
+        <p>2.0.13 原版下载抖音，以及修复版的图集、合集和登录同步功能，需要另装 <a href="https://github.com/JoeanAmier/TikTokDownloader/releases/tag/5.8">DouK 5.8 macOS ARM64</a>。将完整目录解压到个人主目录下的「Applications/DouK-Downloader」，打开其中的 DouK-Downloader 并按提示完成初始化。已同步登录时，修复版优先使用 DouK。</p>
+      </details>
       <details>
         <summary>如何下载整剧或指定集数？</summary>
         <p>打开「添加下载 → 短剧整剧」，粘贴 DramaBox、GoodShort、ShortMax 或 NetShort 的分集页或剧集目录网址。集数留空下载整剧，填 14 下载第 14 集，填 14-35 下载第 14 至 35 集。直接在主界面粘贴只下载当前集。</p>
@@ -77,7 +83,7 @@
       </details>
       <details>
         <summary>安装提示与文件校验</summary>
-        <p>Windows 安装程序未做发布者签名。Mac 应用使用本地签名，未经 Apple 公证。Mac 下载抖音或快手视频仍需相应的外部组件。可下载对应系统的 SHA-256 校验清单核对文件。</p>
+        <p>Windows 安装程序未做发布者签名。Mac 原版使用固定本地签名，修复版使用临时签名，两者均未经 Apple 公证。Mac 下载快手视频仍需外部组件。可下载对应系统的 SHA-256 校验清单核对文件。</p>
       </details>
     </div>
   </main>

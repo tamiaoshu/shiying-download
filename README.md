@@ -2,23 +2,26 @@
 
 原「拾影下载」，适用于 Windows 和 Apple 芯片 Mac 的本地视频下载工具。
 
-**[打开正式版下载页](https://tamiaoshu.github.io/shiying-download/)**
+**[打开下载页](https://tamiaoshu.github.io/shiying-download/)**
 
 ## 下载安装
 
 | 系统 | 推荐下载 | 其他下载 |
 | --- | --- | --- |
 | Windows 10 / 11 · x64 | [2.1.17 安装程序 EXE](https://github.com/tamiaoshu/shiying-download/releases/download/windows-v2.1.17/HeiMiao-2.1.17-Windows-x64-Setup.exe) | [免安装 ZIP](https://github.com/tamiaoshu/shiying-download/releases/download/windows-v2.1.17/HeiMiao-2.1.17-Windows-x64-Portable.zip) · [校验值](https://github.com/tamiaoshu/shiying-download/releases/download/windows-v2.1.17/SHA256SUMS-Windows-2.1.17.txt) |
-| macOS 14 及以上 · Apple 芯片 | [2.0.13 安装程序 DMG](https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.13/HeiMiao-2.0.13-macOS-arm64.dmg) | [备用 ZIP](https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.13/HeiMiao-2.0.13-macOS-arm64.zip) · [校验值](https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.13/SHA256SUMS-macOS-2.0.13.txt) |
+| macOS 14 及以上 · Apple 芯片 · 抖音修复版（预发布） | [2.0.14 修复版 DMG](https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.14-repair/HeiMiao-2.0.14-macOS-arm64-Repair.dmg) | [备用 ZIP](https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.14-repair/HeiMiao-2.0.14-macOS-arm64-Repair.zip) · [校验值](https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.14-repair/SHA256SUMS-macOS-2.0.14-Repair.txt) |
+| macOS 14 及以上 · Apple 芯片 · 原版 | [2.0.13 安装程序 DMG](https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.13/HeiMiao-2.0.13-macOS-arm64.dmg) | [备用 ZIP](https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.13/HeiMiao-2.0.13-macOS-arm64.zip) · [校验值](https://github.com/tamiaoshu/shiying-download/releases/download/macos-v2.0.13/SHA256SUMS-macOS-2.0.13.txt) |
 | Windows · Chrome / Edge 扩展 | [1.0.5 扩展 ZIP](https://github.com/tamiaoshu/shiying-download/releases/download/windows-v2.1.17/HeiMiaoBrowserExtension-1.0.5.zip) | [安装说明](windows/README.md#本机登录) |
 
-升级前请退出旧版。Windows 用户运行安装程序，或完整解压免安装版后打开 `ShiyingDownload.exe`。Mac 用户打开 DMG，把「黑喵下崽」拖入「应用程序」。新版沿用原有数据，请勿同时启动「拾影下载」和「黑喵下崽」。
+**在 Mac 上下载抖音公开视频**，请选择 [2.0.14 修复版](https://github.com/tamiaoshu/shiying-download/releases/tag/macos-v2.0.14-repair)。打开 DMG，把「黑喵下崽修复版」拖入「应用程序」。它与原版各自保存队列和历史，默认下载到 `~/Downloads/黑喵下崽修复版`。
+
+升级原版前请退出旧版。Windows 用户运行安装程序，或完整解压免安装版后打开 `ShiyingDownload.exe`。Mac 用户打开 DMG，把「黑喵下崽」拖入「应用程序」。新版沿用原有数据，请勿同时启动「拾影下载」和「黑喵下崽」。
 
 首次同步浏览器登录时，在 Windows 版的「下载设置」选择 Chrome 或 Edge，点「安装浏览器扩展」，在浏览器中完成确认。手动安装时解压扩展 ZIP，选择直接包含 `manifest.json` 的 `HeiMiaoBrowserExtension` 文件夹。安装后回到黑喵下崽，选择要同步的网站。已经安装的「拾影下载」扩展仍可使用。
 
 Mac 在「下载设置 → 登录状态」优先使用外部 Chrome，无需安装扩展。登录后，回到应用点「检查 TikTok 登录」或「更新抖音登录」。更新抖音时请使用 Chrome 默认个人资料。
 
-Windows 安装程序未做发布者签名，Mac 包使用固定本地签名，未经 Apple 公证。可通过表内的 SHA-256 校验值核对文件。
+Windows 安装程序未做发布者签名。Mac 原版使用固定本地签名，修复版使用临时签名，两者均未经 Apple 公证。可通过表内的 SHA-256 校验值核对文件。
 
 Mac 发布包内含 Python、Node.js、FFmpeg、FFprobe 和 TikTok 短剧组件。快手等功能仍需 wx_channels_download。若需要借用 Chrome 会话，请在「系统设置 → 隐私与安全性 → 文件与文件夹」检查黑喵下崽对 Google Chrome 的授权。
 
