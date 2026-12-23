@@ -6,6 +6,12 @@ struct DownloadListTests {
         let unrelated = DownloadRow(platform: "抖音", url: "https://www.douyin.com/video/42")
         let tenth = episode(10, failed: true)
         let second = episode(2)
+        let disabled = ["mode": "download", "use_browser": "false"]
+        let imported = "tiktok.txt"
+        precondition(DownloadModel.withSiteSession(disabled, cookieFile: imported, row: unrelated)["use_browser"] as? String == "false",
+                     "导入 TikTok 文件不能开启抖音的 Chrome 登录同步")
+        precondition(DownloadModel.withSiteSession(disabled, cookieFile: imported, row: second)["use_browser"] as? String == "true")
+        precondition(DownloadModel.withSiteSession(disabled, cookieFile: "", row: second)["use_browser"] as? String == "false")
         let rows = [unrelated, tenth, second]
         let entries = DownloadListEntry.grouped(rows, matching: "")
         precondition(entries.map(\.id) == [.task(unrelated.id), .series("TikTok-123")])

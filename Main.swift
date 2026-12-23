@@ -14,7 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct VideoDownloadApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     var body: some Scene {
-        WindowGroup(Bundle.main.bundleIdentifier?.hasSuffix(".preview") == true ? "黑喵下崽预览版" : "黑喵下崽") { ContentView() }
+        WindowGroup(DownloadModel.appName) { ContentView() }
             .defaultSize(width: 900, height: 620)
             .windowResizability(.contentMinSize)
             .commands {

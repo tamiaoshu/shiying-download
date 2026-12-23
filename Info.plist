@@ -21,15 +21,17 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>2.0.13</string>
+	<string>2.0.14</string>
 	<key>CFBundleVersion</key>
-	<string>20</string>
+	<string>21</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>在你选择的下载文件夹中保存视频，并为同名文件自动编号以保留原文件。</string>
 	<key>NSAppDataUsageDescription</key>
 	<string>启用浏览器会话时，黑喵请求读取浏览器中的对应平台会话以下载你选择的视频。</string>
 </dict>

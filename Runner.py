@@ -110,8 +110,11 @@ def main():
         except FileNotFoundError:
             emit('error', message='没有找到抖音下载组件配置，请先安装并初始化 DouK。')
             return 1
-        except Exception:
-            emit('error', message='无法更新抖音登录，请检查 Chrome 默认个人资料的登录和访问授权。')
+        except Exception as error:
+            message = '无法更新抖音登录，请检查 Chrome 默认个人资料的登录和访问授权。'
+            if not WINDOWS and isinstance(error, engine.DouKUnavailable):
+                message = str(error)
+            emit('error', message=message)
             return 1
         emit('refreshed', message='抖音登录状态已从 Chrome 更新。')
         return 0
@@ -190,7 +193,12 @@ def main():
                     result = DramaDownload.download_one(url, target, callback, request.get('drama_key'),
                                                         request.get('drama_number'))
                 elif platform == '抖音':
-                    result = engine.download_one(platform, url, target, max(1, int(request.get('timeout', 600))))
+                    timeout = max(1, int(request.get('timeout', 600)))
+                    if WINDOWS:
+                        result = engine.download_one(platform, url, target, timeout)
+                    else:
+                        from Douyin import download_one as download_douyin
+                        result = download_douyin(url, target, callback, engine, timeout)
                 elif platform == '红果':
                     from Hongguo import download_one as download_hongguo
                     result = download_hongguo(platform, url, target, callback)
@@ -198,7 +206,8 @@ def main():
                     downloader = download_channels if platform in ('快手', '微信视频号') else download_website
                     result = downloader(platform, url, target, callback,
                                         use_browser=request.get('use_browser', 'true') == 'true')
-                if platform == '抖音' and result.get('cookie_hint') and result['status'] != 'success':
+                if platform == '抖音' and result.get('cookie_hint') and result['status'] != 'success' and (
+                        WINDOWS or request.get('use_browser', 'true') == 'true'):
                     emit('refreshing', index=index)
                     try:
                         engine.refresh_cookie()
@@ -227,6 +236,9 @@ if __name__ == '__main__':
     except KeyboardInterrupt:
         emit('cancelled', message='已停止下载，已完成的文件仍保留。')
         sys.exit(130)
+    except PermissionError:
+        emit('error', message='没有文件访问权限。请在下载设置中重新选择可写目录，或在系统设置中允许访问该文件夹。')
+        sys.exit(1)
     except Exception:
         emit('error', message='下载未完成。请检查保存目录、网络连接和本机登录状态后重试。')
         sys.exit(1)

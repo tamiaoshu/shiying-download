@@ -600,7 +600,7 @@ private struct DownloadSettingsView: View {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 42, height: 42)
                 Text("下载设置").font(.system(size: 21, weight: .semibold))
                 Spacer()
-                Text("黑喵下崽 " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""))
+                Text(DownloadModel.appName + " " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""))
                     .font(.system(size: 12)).foregroundStyle(.secondary)
             }
             VStack(alignment: .leading, spacing: 10) {

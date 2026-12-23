@@ -61,10 +61,10 @@ def _windows_tls():
     return context
 
 
-def open_url(url, hosts, label, *, payload=None, timeout=30):
+def open_url(url, hosts, label, *, payload=None, timeout=30, user_agent=USER_AGENT):
     if not allowed(url, hosts):
         raise MediaError(f'{label}地址不受支持。')
-    headers = {'User-Agent': USER_AGENT, 'Accept-Encoding': 'identity'}
+    headers = {'User-Agent': user_agent, 'Accept-Encoding': 'identity'}
     data = None
     if payload is not None:
         data = json.dumps(payload).encode()

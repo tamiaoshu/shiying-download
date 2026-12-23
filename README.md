@@ -20,7 +20,15 @@ Mac 在「下载设置 → 登录状态」优先使用外部 Chrome，无需安�
 
 Windows 安装程序未做发布者签名，Mac 包使用固定本地签名，未经 Apple 公证。可通过表内的 SHA-256 校验值核对文件。
 
-Mac 发布包内含 Python、Node.js、FFmpeg、FFprobe 和 TikTok 短剧组件。使用抖音或快手等功能仍需对应的 DouK 或 wx_channels_download 组件。若需要借用 Chrome 会话，请在「系统设置 → 隐私与安全性 → 文件与文件夹」检查黑喵下崽对 Google Chrome 的授权。
+Mac 发布包内含 Python、Node.js、FFmpeg、FFprobe 和 TikTok 短剧组件。快手等功能仍需 wx_channels_download。若需要借用 Chrome 会话，请在「系统设置 → 隐私与安全性 → 文件与文件夹」检查黑喵下崽对 Google Chrome 的授权。
+
+### Mac 版抖音下载
+
+- **2.0.14 修复版**可直接粘贴抖音公开单条视频的分享链接。没有安装、初始化或登录 DouK 时，黑喵会先尝试官方分享页。这条路径不读取浏览器登录信息，画质、水印和片尾以平台提供的内容为准。
+- 已同步登录时优先使用 DouK。若 DouK 提示刷新登录，黑喵会先尝试公开分享页。关闭「下载时使用浏览器登录状态」后，抖音重试不会自动从 Chrome 刷新登录。
+- **2.0.13 原版**下载抖音，以及修复版的图集、合集和登录同步功能，需要另装 [DouK 5.8 macOS ARM64](https://github.com/JoeanAmier/TikTokDownloader/releases/tag/5.8)。解压后确认主程序位于 `~/Applications/DouK-Downloader/DouK-Downloader`，先打开 DouK 并按提示完成初始化。
+
+请只下载有权保存的内容。分享页不可用或作品限制下载时，部分链接可能无法保存。
 
 ## 构建 macOS 版
 
@@ -34,9 +42,11 @@ Mac 发布包内含 Python、Node.js、FFmpeg、FFprobe 和 TikTok 短剧组件�
 
 首次构建会从 `requirements.txt` 和 Node 锁文件安装依赖。产物在 `build/黑喵下崽.app`。本机组件依照现有项目配置安装。运行 `./build.sh --install` 可安装到本机应用目录。
 
+运行 `./build.sh --repair` 会生成 `build/黑喵下崽修复版.app`。修复版有单独的应用标识、队列、历史和默认下载目录，可以与原版并存。已安装的外部 DouK 仍使用本机原有配置。
+
 需要跨版本保留 macOS 隐私授权时，通过 `SHIYING_SIGN_IDENTITY` 指定黑喵下崽的固定代码签名身份。更换签名或电脑后，可能需要在系统设置中重新授权。安装器会检查新版是否符合已安装版本的签名要求。
 
-发布构建时将 `SHIYING_MAC_RUNTIME` 指向独立的运行目录。其 `bin/` 下需要可重定位的 `python3.11`、`node`、`ffmpeg`、`ffprobe` 和 `tiktok_crawler`，`lib/python3.11/` 下需要标准库和相应的 browser-cookie3、lz4 依赖。运行目录会整体打包，须只包含分发所需的程序、依赖和许可。2.0.13 的组件版本和构建选项见包内 `Contents/Resources/runtime/licenses/SOURCES.txt`。
+发布构建时将 `SHIYING_MAC_RUNTIME` 指向独立的运行目录。其 `bin/` 下需要可重定位的 `python3.11`、`node`、`ffmpeg`、`ffprobe` 和 `tiktok_crawler`，`lib/python3.11/` 下需要标准库和相应的 browser-cookie3、lz4 依赖。运行目录会整体打包，须只包含分发所需的程序、依赖和许可。2.0.14 修复版沿用 2.0.13 的运行组件，版本和构建选项见包内 `Contents/Resources/runtime/licenses/SOURCES.txt`。
 
 ## 下载列表
 

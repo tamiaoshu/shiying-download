@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """调用本机 DouK 5.8 下载链接；敏感配置只在本机的临时目录中使用。"""
 import argparse
+from contextlib import closing
 import datetime as dt
 import json
 import os
@@ -50,8 +51,31 @@ def links_from_text(text):
     return found
 
 
+class DouKUnavailable(RuntimeError):
+    """组件缺失或没有完成首次启动，不应归咎于网络或 Chrome 登录。"""
+
+
+def douk_settings():
+    binary = APP / 'DouK-Downloader'
+    if not binary.is_file() or not os.access(binary, os.X_OK):
+        raise DouKUnavailable('请先在 ~/Applications/DouK-Downloader 安装 DouK 5.8 并运行一次。')
+    volume = APP / 'Volume'
+    try:
+        settings = json.loads((volume / 'settings.json').read_text(encoding='utf-8-sig'))
+        uri = (volume / 'DouK-Downloader.db').as_uri() + '?mode=ro'
+        with closing(sqlite3.connect(uri, uri=True)) as db:
+            ready = db.execute("SELECT VALUE FROM config_data WHERE NAME='Disclaimer'").fetchone()
+            db.execute("SELECT VALUE FROM option_data WHERE NAME='Language'")
+        if not isinstance(settings, dict) or ready != (1,):
+            raise ValueError
+        return settings
+    except (OSError, ValueError, sqlite3.Error):
+        raise DouKUnavailable('DouK 配置不可用，请打开 DouK 5.8 完成首次设置后重试。') from None
+
+
 def refresh_cookie():
     """仅从 Chrome Default 读取抖音 Cookie，不输出值，不读取其他站点。"""
+    config = douk_settings()
     try:
         import browser_cookie3
     except ImportError:
@@ -68,7 +92,6 @@ def refresh_cookie():
     if not any(cookies.get(k) for k in ('sessionid', 'sessionid_ss', 'sid_guard')):
         raise RuntimeError('Chrome 中没有可用的抖音登录 Cookie，请先在 Chrome 登录抖音。')
     path = APP / 'Volume/settings.json'
-    config = json.loads(path.read_text())
     config['cookie'] = '; '.join(k + '=' + v for k, v in cookies.items())
     # 原子替换；临时文件同样仅允许当前用户读写。
     fd, temp = tempfile.mkstemp(prefix='.settings-', dir=path.parent)
@@ -85,6 +108,7 @@ def refresh_cookie():
 
 def prepare_runtime(folder, output):
     """隔离配置及下载记录，保留主程序的设置和历史记录。"""
+    settings = douk_settings()
     for item in APP.iterdir():
         if item.name == 'Volume':
             continue
@@ -98,7 +122,6 @@ def prepare_runtime(folder, output):
             target.symlink_to(item, target_is_directory=item.is_dir())
     volume = folder / 'Volume'
     volume.mkdir(mode=0o700)
-    settings = json.loads((APP / 'Volume/settings.json').read_text())
     # DouK 会清理文件夹名称开头的点；固定子目录确保成片留在任务目录内。
     settings.update(root=str(output), folder_name='media',
                     run_command='', storage_format='', max_retry=2,
@@ -106,7 +129,7 @@ def prepare_runtime(folder, output):
     fd = os.open(volume / 'settings.json', os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, 'w') as f:
         json.dump(settings, f, ensure_ascii=False)
-    src = sqlite3.connect('file:' + str(APP / 'Volume/DouK-Downloader.db') + '?mode=ro', uri=True)
+    src = sqlite3.connect((APP / 'Volume/DouK-Downloader.db').as_uri() + '?mode=ro', uri=True)
     dest = sqlite3.connect(volume / 'DouK-Downloader.db')
     try:
         src.backup(dest)
@@ -148,7 +171,10 @@ def download_one(platform, url, output, timeout):
               for p in output.rglob('*') if p.is_file()}
     with tempfile.TemporaryDirectory(prefix='douk-skill-') as tmp:
         runtime = Path(tmp)
-        prepare_runtime(runtime, output)
+        try:
+            prepare_runtime(runtime, output)
+        except DouKUnavailable as error:
+            return {**result, 'error_code': 'douk_unavailable', 'error': str(error)}
         # 两个平台均只走官方内置下载模式，不调用第三方解析服务。
         menu = '2' if platform == '抖音' else '13'
         inputs = '5\n' + menu + '\n1\n' + url + '\nq\n'

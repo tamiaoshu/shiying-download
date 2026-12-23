@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 from uuid import uuid4
 
 from Runtime import WINDOWS, SUPPORT, tool, quiet_options
@@ -43,6 +44,24 @@ def thumbnail(path):
     return None
 
 
+def publish_exclusive(source, target):
+    """同盘发布。成品已存在时统一抛出 FileExistsError，交由上层自动编号。"""
+    if sys.platform == 'darwin':
+        # macOS 10.12+。只移动本任务创建的文件，无需在“下载”目录创建硬链接。
+        import ctypes
+        rename = ctypes.CDLL(None, use_errno=True).renamex_np
+        rename.argtypes = (ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint)
+        rename.restype = ctypes.c_int
+        rename_excl = 0x00000004  # sys/stdio.h: RENAME_EXCL
+        if rename(os.fsencode(source), os.fsencode(target), rename_excl):
+            err = ctypes.get_errno()
+            raise OSError(err, os.strerror(err), target)
+    elif WINDOWS:
+        os.rename(source, target)
+    else:
+        os.link(source, target)
+
+
 def publish(result, staging, output):
     """仅发布后端已确认成功的文件，同名成品绝不覆盖。"""
     originals = result.get('files') or []
@@ -63,12 +82,7 @@ def publish(result, staging, output):
             name = source.name if index == 1 else f'{stem} ({index}){suffix}'
             target = output / name
             try:
-                # stage 与成品位于同一磁盘；硬链接创建具备原子排他语义。
-                if WINDOWS:
-                    # Windows rename 遇到同名目标会拒绝覆盖，也兼容不支持硬链接的共享盘。
-                    os.rename(source, target)
-                else:
-                    os.link(source, target)
+                publish_exclusive(source, target)
                 break
             except FileExistsError:
                 continue

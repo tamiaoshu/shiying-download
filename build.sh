@@ -1,11 +1,17 @@
 #!/bin/zsh
 set -eu
 cd "$(dirname "$0")"
-app='build/黑喵下崽.app'
+name='黑喵下崽'
+bundle_id=''
 sign_identity="${SHIYING_SIGN_IDENTITY:--}"
 if [[ "${1:-}" == '--preview' ]]; then
-  app='build/黑喵下崽预览版.app'
+  name='黑喵下崽预览版'
+  bundle_id='local.hermes.shiying-download.preview'
+elif [[ "${1:-}" == '--repair' ]]; then
+  name='黑喵下崽修复版'
+  bundle_id='local.hermes.shiying-download.repair.preview'
 fi
+app="build/$name.app"
 if [[ ! -d vendor/yt_dlp ]]; then
   "${SHIYING_PYTHON:-$HOME/.hermes/hermes-agent/venv/bin/python3}" -m pip install --target vendor -r requirements.txt
 fi
@@ -15,10 +21,10 @@ fi
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 swiftc -parse-as-library -O -target arm64-apple-macosx14.0 -framework SwiftUI -framework AppKit -framework WebKit Models.swift QueueView.swift Main.swift CollectionPage.swift -o "$app/Contents/MacOS/ShiyingDownload"
 cp Info.plist "$app/Contents/Info.plist"
-if [[ "${1:-}" == '--preview' ]]; then
-  /usr/libexec/PlistBuddy -c 'Set CFBundleIdentifier local.hermes.shiying-download.preview' "$app/Contents/Info.plist"
-  /usr/libexec/PlistBuddy -c 'Set CFBundleName 黑喵下崽预览版' "$app/Contents/Info.plist"
-  /usr/libexec/PlistBuddy -c 'Set CFBundleDisplayName 黑喵下崽预览版' "$app/Contents/Info.plist"
+if [[ -n "${bundle_id:-}" ]]; then
+  /usr/libexec/PlistBuddy -c "Set CFBundleIdentifier $bundle_id" "$app/Contents/Info.plist"
+  /usr/libexec/PlistBuddy -c "Set CFBundleName $name" "$app/Contents/Info.plist"
+  /usr/libexec/PlistBuddy -c "Set CFBundleDisplayName $name" "$app/Contents/Info.plist"
 fi
 cp AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 cp Runner.py "$app/Contents/Resources/Runner.py"
@@ -37,7 +43,7 @@ cp Storage.py "$app/Contents/Resources/Storage.py"
 cp Hongguo.py "$app/Contents/Resources/Hongguo.py"
 ditto HongguoBackend "$app/Contents/Resources/HongguoBackend"
 ditto vendor "$app/Contents/Resources/vendor"
-cp download.py "$app/Contents/Resources/download.py"
+cp download.py Douyin.py "$app/Contents/Resources/"
 # 打包时只接受已预装好的专用运行目录，不复制开发机的虚拟环境和用户配置。
 runtime="$app/Contents/Resources/runtime"
 if [[ -n "${SHIYING_MAC_RUNTIME:-}" ]]; then

@@ -262,13 +262,15 @@ final class DownloadModel: ObservableObject {
             ?? NSHomeDirectory() + "/.hermes/hermes-agent/venv/bin/python3"
     }
     private let isPreview = Bundle.main.bundleIdentifier?.hasSuffix(".preview") == true
+    static let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "黑喵下崽"
     let support: URL
 
     init() {
         // 支持目录仍使用原名，沿用已保存的登录配置和下载历史。
-        let name = isPreview ? "拾影下载预览版" : "拾影下载"
+        let isRepair = Bundle.main.bundleIdentifier?.hasSuffix(".repair.preview") == true
+        let name = isRepair ? Self.appName : (isPreview ? "拾影下载预览版" : "拾影下载")
         support = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support/\(name)", isDirectory: true)
-        let fallback = NSHomeDirectory() + (isPreview ? "/Downloads/黑喵下崽预览版" : "/Downloads/黑喵下崽")
+        let fallback = NSHomeDirectory() + "/Downloads/" + Self.appName
         if let data = try? Data(contentsOf: support.appendingPathComponent("preferences.json")),
            let saved = try? JSONSerialization.jsonObject(with: data) as? [String: String] {
             output = saved["outputDirectory"] ?? fallback
@@ -575,16 +577,17 @@ final class DownloadModel: ObservableObject {
         }
     }
 
-    private func withSiteSession(_ request: [String: Any], row: DownloadRow? = nil) -> [String: Any] {
+    static func withSiteSession(_ request: [String: Any], cookieFile: String, row: DownloadRow? = nil) -> [String: Any] {
         var payload = request
-        if !cookieFile.isEmpty && payload["use_browser"] != nil {
+        // 抖音同步只会读取 Chrome，导入的 TikTok 文件不能替用户打开它。
+        if row?.platform != "抖音" && !cookieFile.isEmpty && payload["use_browser"] != nil {
             payload["use_browser"] = "true"
         }
         return payload
     }
 
     private func resolve(_ request: [String: Any], completion: @escaping ([[String: Any]]?) -> Void) {
-        let payload = withSiteSession(request)
+        let payload = Self.withSiteSession(request, cookieFile: cookieFile)
         guard let runner = Bundle.main.url(forResource: "Runner", withExtension: "py"),
               let data = try? JSONSerialization.data(withJSONObject: payload) else { completion(nil); return }
         let identifier = UUID(), task = Process(), input = Pipe(), outputPipe = Pipe()
@@ -728,7 +731,7 @@ final class DownloadModel: ObservableObject {
         return value
     }
     private func launch(_ request: [String: Any], row: DownloadRow? = nil) -> Bool {
-        let payload = withSiteSession(request, row: row)
+        let payload = Self.withSiteSession(request, cookieFile: cookieFile, row: row)
         guard let runner = Bundle.main.url(forResource: "Runner", withExtension: "py"),
               let bytes = try? JSONSerialization.data(withJSONObject: payload),
               FileManager.default.isExecutableFile(atPath: python) else {
